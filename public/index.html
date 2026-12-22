@@ -92,7 +92,18 @@
   @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
   .card{background:transparent;border:0;overflow:visible;animation:fadeUp .5s both;transition:transform .25s}
   .card:hover{transform:translateY(-6px)}
-  .card .pw{aspect-ratio:2/3;overflow:hidden;background:#0d1420;border-radius:14px;border:1px solid var(--line);transition:box-shadow .25s,border-color .25s}
+  .card .pw{position:relative;aspect-ratio:2/3;overflow:hidden;background:#0d1420;border-radius:14px;border:1px solid var(--line);transition:box-shadow .25s,border-color .25s}
+  iframe.trailer{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+  .trailerNote{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.68);color:#fff;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:600}
+  .textin{background:var(--panel);border:1px solid var(--line);border-radius:11px;color:var(--txt);padding:10px 14px}
+  .textin:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(109,92,255,.2)}
+  .actrow{display:flex;gap:12px;align-items:center;background:linear-gradient(180deg,#121c2a,#0f1726);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px;animation:fadeUp .4s both}
+  .actico{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:rgba(56,189,248,.14);color:#7dd3fc;flex:none}
+  .actico.downloaded{background:rgba(34,197,94,.14);color:#86efac}
+  .actname{font-weight:600;word-break:break-all;flex:1}
+  .actwhen{color:var(--mut);font-size:12px;white-space:nowrap}
+  .addonicon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:17px;color:#fff;background:linear-gradient(135deg,#7c6cff,#38bdf8);flex:none}
+  #presencePill{white-space:nowrap}
   .card:hover .pw{box-shadow:0 22px 44px rgba(0,0,0,.6);border-color:rgba(124,108,255,.65)}
   .card .pw img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .45s}
   .card:hover .pw img{transform:scale(1.07)}
@@ -150,6 +161,9 @@
     <button class="ricon" id="navLinks" title="Direct links">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>
     </button>
+    <button class="ricon" id="navAddons" title="Add-ons">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+    </button>
   </nav>
   <div class="sp"></div>
   <button class="ricon" id="navTop" title="Back to top">
@@ -160,6 +174,7 @@
 <div class="main">
   <div class="topbar"><div class="wrap in">
     <div class="viewtitle" id="viewTitle">Home</div>
+    <span id="presencePill" class="pill done" hidden>● 0 online</span>
     <form class="topsearch" id="searchForm">
       <input id="q" placeholder="Search or paste a title…" autocomplete="off">
       <button class="primary" type="submit" title="Search">
@@ -200,6 +215,12 @@
       <div class="railrow" id="railSeries"></div>
 
       <div id="addonRails"></div>
+
+      <section id="activitySection" hidden>
+        <h2>What people are downloading now</h2>
+        <p class="sub" id="activitySub"></p>
+        <div id="activityList"></div>
+      </section>
 
       <section id="resultsSection" hidden>
         <h2>Results</h2>
@@ -251,6 +272,30 @@
         <p class="sub">Paste one http(s) link per line — files you own or that are openly licensed. Each line becomes a download above.</p>
         <textarea id="links" placeholder="https://archive.org/download/…/movie.mp4&#10;https://example.org/my-file.zip"></textarea>
         <div style="margin-top:10px"><button id="addLinks" class="primary">Add links to queue</button></div>
+      </section>
+    </div>
+
+    <div id="addonsView" hidden>
+      <div class="headrow">
+        <h2 style="margin-top:22px">Add-ons</h2><div class="sp"></div>
+        <input id="addonSearch" class="textin" placeholder="Search add-ons…">
+      </div>
+      <p class="sub" id="addonsNote">Official add-ons are preloaded and always active. The owner can install more add-ons here or at <a href="/owner">/owner</a> — their catalogs then appear as rails on Home.</p>
+      <div class="row" style="margin-bottom:16px">
+        <button id="tabInstalled" class="small primary">Installed</button>
+        <button id="tabOfficial" class="small">Official</button>
+        <span class="sub" id="addonsOwnerHint" style="margin:0"></span>
+      </div>
+      <div class="srcgrid" id="addonsGrid"></div>
+
+      <section style="margin-top:30px">
+        <h2 style="margin-top:0">Install by manifest URL</h2>
+        <p class="sub">Paste any Stremio addon manifest URL to install it (owner only). It stays active and its catalogs appear on Home.</p>
+        <div class="row">
+          <input id="manualManifest" class="textin" placeholder="https://example-addon.com/manifest.json" style="flex:1;min-width:260px">
+          <button id="manualInstallBtn" class="primary">Install addon</button>
+        </div>
+        <p class="sub" id="manualInstallMsg" style="margin-top:8px"></p>
       </section>
     </div>
   </main>
@@ -309,11 +354,13 @@ document.querySelectorAll('.scrollbtn').forEach(b => b.onclick = () => document.
 function showView(v) {
   $('#homeView').hidden = v !== 'home';
   $('#queueView').hidden = v !== 'queue';
-  $('#viewTitle').textContent = v === 'queue' ? 'Downloads' : 'Home';
+  $('#addonsView').hidden = v !== 'addons';
+  $('#viewTitle').textContent = v === 'queue' ? 'Downloads' : v === 'addons' ? 'Add-ons' : 'Home';
   $('#navHome').classList.toggle('active', v === 'home' && homeActive);
   $('#modeMovies').classList.toggle('active', v === 'home' && mode === 'movie' && !homeActive);
   $('#modeTv').classList.toggle('active', v === 'home' && mode === 'tv');
   $('#navDownloads').classList.toggle('active', v === 'queue');
+  $('#navAddons').classList.toggle('active', v === 'addons');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function setMode(m) { mode = m; showView('home'); }
@@ -347,6 +394,114 @@ async function loadAddonRails() {
   } catch {}
 }
 
+function bindTrailers(scope) {
+  scope.querySelectorAll('.card[data-tmdb-id]').forEach(card => {
+    const pw = card.querySelector('.pw');
+    if (!pw || pw.dataset.tbound || !card.dataset.tmdbId) return;
+    pw.dataset.tbound = '1';
+    pw.addEventListener('mouseenter', async () => {
+      pw._trailerHover = true;
+      if (pw.querySelector('iframe.trailer')) return;
+      const note = document.createElement('span');
+      note.className = 'trailerNote'; note.textContent = 'Loading trailer…';
+      pw.appendChild(note);
+      try {
+        const r = await (await fetch('/api/trailer?tmdbId=' + encodeURIComponent(card.dataset.tmdbId) + '&type=' + encodeURIComponent(card.dataset.tmdbType || 'movie'))).json();
+        note.remove();
+        if (!r.key || !pw.isConnected || !pw._trailerHover) return;
+        const ifr = document.createElement('iframe');
+        ifr.className = 'trailer';
+        ifr.allow = 'autoplay; encrypted-media; picture-in-picture';
+        ifr.referrerPolicy = 'strict-origin-when-cross-origin';
+        ifr.src = 'https://www.youtube.com/embed/' + encodeURIComponent(r.key) + '?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&loop=1&playlist=' + encodeURIComponent(r.key);
+        pw.appendChild(ifr);
+      } catch { note.remove(); }
+    });
+    pw.addEventListener('mouseleave', () => { pw._trailerHover = false; pw.querySelectorAll('iframe.trailer,.trailerNote').forEach(e => e.remove()); });
+  });
+}
+function timeAgo(t) {
+  const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (s < 8) return 'just now';
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60);
+  return m < 60 ? m + 'm ago' : Math.floor(m / 60) + 'h ago';
+}
+async function loadActivity() {
+  try {
+    const r = await (await fetch('/api/activity')).json();
+    const pill = $('#presencePill');
+    if (pill) { pill.hidden = !(r.onlineNow > 0); pill.textContent = '● ' + (r.onlineNow || 0) + ' online'; }
+    const acts = r.activity || [];
+    if (!acts.length) { $('#activitySection').hidden = true; return; }
+    $('#activitySection').hidden = false;
+    $('#activitySub').textContent = `${r.onlineNow || 0} online now • ${r.totalSeen || 0} visitor(s) this session`;
+    $('#activityList').innerHTML = acts.slice(0, 10).map(a => `
+      <div class="actrow"><span class="actico ${a.type}">${a.type === 'downloaded' ? '✓' : '↓'}</span><span class="actname">${esc(a.name)}</span><span class="actwhen">${a.type === 'downloaded' ? 'Downloaded' : 'Downloading'} • ${timeAgo(a.at)}</span></div>`).join('');
+  } catch {}
+}
+let addonsTab = 'installed', officialCache = null, customCache = [], isOwner = false;
+function installedItems() {
+  const off = officialCache || [];
+  const list = off.filter(a => a.installed);
+  for (const c of customCache) if (!off.some(o => o.base === c.base)) list.push({ ...c, installed: true, builtin: false, description: '' });
+  return list;
+}
+function renderAddons() {
+  const q = ($('#addonSearch').value || '').toLowerCase();
+  let items = addonsTab === 'official' ? (officialCache || []) : installedItems();
+  items = items.filter(a => !q || (a.name + ' ' + (a.description || '')).toLowerCase().includes(q));
+  $('#addonsOwnerHint').textContent = isOwner ? 'Owner mode: you can install and remove addons.' : 'Owner? Type your trigger word in search, or open /owner.';
+  $('#tabInstalled').classList.toggle('primary', addonsTab === 'installed');
+  $('#tabOfficial').classList.toggle('primary', addonsTab === 'official');
+  $('#addonsGrid').innerHTML = items.length ? items.map(a => {
+    let action;
+    if (a.builtin) action = '<button class="small" disabled>Installed • Always active</button>';
+    else if (a.installed) action = (isOwner && customCache.some(c => c.base === a.base))
+      ? `<button class="small" data-remove="${esc(a.manifestUrl)}">Remove</button>`
+      : '<button class="small" disabled>Installed</button>';
+    else action = `<button class="small primary" data-install="${esc(a.manifestUrl)}">Install</button>`;
+    return `<div class="srcard"><div class="row"><span class="addonicon">${esc((a.name || '?').charAt(0))}</span><h3>${esc(a.name)}</h3><div class="sp"></div></div>
+      <p>${esc(a.description || 'Stremio addon')}</p>
+      <div class="meta" style="margin-top:8px">${(a.catalogs || []).length} catalog(s) • ${esc((a.types || []).join(', ') || 'addon')}</div>
+      <div class="row">${action}</div></div>`;
+  }).join('') : '<div class="empty">No addons match.</div>';
+  $('#addonsGrid').querySelectorAll('[data-install]').forEach(b => b.onclick = () => adminInstall(b.dataset.install));
+  $('#addonsGrid').querySelectorAll('[data-remove]').forEach(b => b.onclick = () => adminRemove(b.dataset.remove));
+}
+async function adminInstall(manifestUrl) {
+  const r = await fetch('/api/admin/addons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl }) });
+  if (r.status === 401) { location.href = '/owner'; return; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { alert(j.err || 'Install failed'); return; }
+  await loadAddonsView(); loadAddonRails();
+}
+async function adminRemove(manifestUrl) {
+  await fetch('/api/admin/addons/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl }) });
+  await loadAddonsView(); loadAddonRails();
+}
+async function loadAddonsView() {
+  try { const s = await (await fetch('/api/admin/session')).json(); isOwner = !!s.authed; } catch { isOwner = false; }
+  customCache = [];
+  if (isOwner) { try { customCache = (await (await fetch('/api/admin/addons')).json()).addons || []; } catch {} }
+  if (!officialCache) { try { officialCache = (await (await fetch('/api/official-addons')).json()).addons || []; } catch { officialCache = []; } }
+  renderAddons();
+}
+$('#navAddons').onclick = () => { showView('addons'); loadAddonsView(); };
+$('#tabInstalled').onclick = () => { addonsTab = 'installed'; renderAddons(); };
+$('#tabOfficial').onclick = () => { addonsTab = 'official'; renderAddons(); };
+$('#addonSearch').oninput = () => renderAddons();
+$('#manualInstallBtn').onclick = async () => {
+  const msg = $('#manualInstallMsg'); msg.textContent = '';
+  const r = await fetch('/api/admin/addons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl: $('#manualManifest').value.trim() }) });
+  if (r.status === 401) { location.href = '/owner'; return; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { msg.textContent = j.err || 'Install failed'; return; }
+  msg.textContent = 'Installed “' + j.addon.name + '” — its rail is now on the home page.';
+  $('#manualManifest').value = '';
+  await loadAddonsView(); loadAddonRails();
+};
+
 async function doSearch(q) {
   q = (q || $('#q').value).trim(); if (!q) return;
   try { const t = await (await fetch('/api/owner-trigger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: q }) })).json(); if (t.ok) { location.href = '/owner'; return; } } catch {}
@@ -364,7 +519,7 @@ function renderResults() {
   const box = $('#results');
   if (!currentResults.length) { box.innerHTML = '<div class="empty">No open-licence titles found for that search. Try another title.</div>'; return; }
   box.innerHTML = currentResults.map((r, i) => `
-    <article class="card" style="animation-delay:${i * 45}ms">
+    <article class="card" style="animation-delay:${i * 45}ms" data-tmdb-id="${r.tmdbId || ''}" data-tmdb-type="${r.tmdbType || ''}">
       <div class="pw"><img src="${esc(r.posterHD || r.poster)}" alt="" loading="lazy" onerror="if(!this.dataset.f1){this.dataset.f1=1;this.src='${esc(r.poster)}'}else{this.style.display='none'}"></div>
       <div class="bd">
         <h3 title="${esc(r.title)}">${esc(r.title)}</h3>
@@ -382,6 +537,7 @@ function renderResults() {
   box.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addItems([+b.dataset.add]));
   box.querySelectorAll('[data-series]').forEach(b => b.onclick = () => openSeries(currentResults[+b.dataset.series]));
   box.querySelectorAll('.quality').forEach(sel => sel.onfocus = () => fillQualities(sel));
+  bindTrailers(box);
 }
 async function fillQualities(sel) {
   if (sel.dataset.loaded) return; sel.dataset.loaded = '1';
@@ -540,6 +696,7 @@ async function refreshJobs() {
   } catch {}
 }
 refreshJobs(); setInterval(refreshJobs, 1000);
+loadActivity(); setInterval(loadActivity, 15000);
 </script>
 </body>
 </html>

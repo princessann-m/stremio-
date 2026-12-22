@@ -19,8 +19,19 @@ const CONCURRENCY = 3;
 const PUBLIC_MODE = process.env.PUBLIC_MODE === '1';
 const MAX_FILE_BYTES = 3 * 1024 * 1024 * 1024;
 const MAX_ACTIVE_PER_CLIENT = PUBLIC_MODE ? 10 : 1000;
-const ownerOf = (req, url) =>
-  String((req.headers && req.headers['x-client-id']) || (url && url.searchParams.get('clientId')) || 'local').slice(0, 100);
+const seenClients = new Map(); // clientId -> last seen (presence)
+const allClients = new Set();  // every distinct clientId this run
+const ownerOf = (req, url) => {
+  const c = String((req.headers && req.headers['x-client-id']) || (url && url.searchParams.get('clientId')) || 'local').slice(0, 100);
+  if (c && c !== 'local') { seenClients.set(c, Date.now()); allClients.add(c); }
+  return c;
+};
+const activity = []; // public "what people are downloading" feed (search/series jobs only)
+function pushActivity(type, job) {
+  if (job.source === 'direct') return;
+  activity.unshift({ type, name: job.fileName, at: Date.now() });
+  if (activity.length > 50) activity.length = 50;
+}
 
 // --- owner admin (hidden /owner page) ---
 // Code comes from ADMIN_CODE env var (Render dashboard). Locally, if unset, a code
@@ -60,6 +71,9 @@ function adminAuthed(req) {
 const ADDONS_FILE = path.join(ROOT, 'addons.json');
 let customAddons = [];
 try { customAddons = JSON.parse(fs.readFileSync(ADDONS_FILE, 'utf8')) || []; } catch { customAddons = []; }
+if (!customAddons.length && process.env.ADDONS_JSON) {
+  try { const parsed = JSON.parse(process.env.ADDONS_JSON); if (Array.isArray(parsed)) customAddons = parsed; } catch {}
+}
 function saveAddons() { try { fs.writeFileSync(ADDONS_FILE, JSON.stringify(customAddons, null, 2)); } catch {} }
 const transportBase = (u) => String(u).replace(/\/manifest\.json($|[?#])/i, '').replace(/\/$/, '');
 async function fetchAddonJson(base, suffix) {
@@ -74,31 +88,41 @@ const railCache = new Map();
 // Official Stremio addons preloaded as landing sources (manifest URLs from
 // Stremio/stremio-official-addons). Catalogs only — downloads stay on the
 // built-in legal Internet Archive pipeline.
-const DEFAULT_SOURCES = [
+const OFFICIAL_SOURCES = [
   { manifestUrl: 'https://v3-cinemeta.strem.io/manifest.json' },
   { manifestUrl: 'https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json' },
+  { manifestUrl: 'https://v3-channels.strem.io/manifest.json' },
+  { manifestUrl: 'https://watchhub.strem.io/manifest.json' },
+  { manifestUrl: 'https://opensubtitles-v3.strem.io/manifest.json' },
 ];
-let defaultAddonsPromise = null;
-async function getDefaultAddons() {
-  if (!defaultAddonsPromise) {
-    defaultAddonsPromise = (async () => {
+let officialAddonsPromise = null;
+async function getOfficialAddons() {
+  if (!officialAddonsPromise) {
+    officialAddonsPromise = (async () => {
       const out = [];
-      for (const { manifestUrl } of DEFAULT_SOURCES) {
+      for (const { manifestUrl } of OFFICIAL_SOURCES) {
         try {
           const base = transportBase(manifestUrl);
           const manifest = await fetchAddonJson(base, '/manifest.json');
-          if (manifest && Array.isArray(manifest.catalogs) && manifest.catalogs.length) {
+          if (manifest && (manifest.id || manifest.name)) {
             out.push({
-              id: manifest.id || base, name: manifest.name || base, manifestUrl, base, builtin: true,
-              catalogs: manifest.catalogs.slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
+              id: manifest.id || base, name: manifest.name || base, description: manifest.description || '',
+              manifestUrl, base, types: manifest.types || [],
+              catalogs: (manifest.catalogs || []).slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
             });
           }
         } catch {}
       }
       return out;
-    })().catch(() => { defaultAddonsPromise = null; return []; });
+    })().catch(() => { officialAddonsPromise = null; return []; });
   }
-  return defaultAddonsPromise;
+  return officialAddonsPromise;
+}
+async function getDefaultAddons() {
+  const officials = await getOfficialAddons();
+  return officials
+    .filter((a) => a.catalogs.some((c) => c.type === 'movie' || c.type === 'series'))
+    .map((a) => ({ ...a, builtin: true, catalogs: a.catalogs.filter((c) => c.type === 'movie' || c.type === 'series') }));
 }
 async function allAddons() {
   const defaults = await getDefaultAddons();
@@ -205,6 +229,7 @@ async function fetchTmdb(path) {
   throw lastErr;
 }
 const tmdbCache = new Map();
+const trailerCache = new Map();
 async function tmdbImages(title, year, isTv) {
   const key = `${isTv ? 'tv' : 'movie'}:${title}|${year || ''}`.toLowerCase();
   if (tmdbCache.has(key)) return tmdbCache.get(key);
@@ -238,6 +263,7 @@ async function tmdbImages(title, year, isTv) {
       out = {
         posterHD: `https://image.tmdb.org/t/p/w500${best.poster_path}`,
         backdrop: best.backdrop_path ? `https://image.tmdb.org/t/p/w1280${best.backdrop_path}` : null,
+        tmdbId: best.id, tmdbType: best.media_type || 'movie',
       };
     }
   } catch { out = null; }
@@ -264,11 +290,11 @@ async function searchArchive(q, isTv = false) {
     id: d.identifier, title: d.title || d.identifier, year: d.year || '',
     license: d.licenseurl || '', downloads: d.downloads || 0,
     poster: `https://archive.org/services/img/${d.identifier}`,
-    posterHD: null, backdrop: null,
+    posterHD: null, backdrop: null, tmdbId: null, tmdbType: null,
   }));
   return mapLimit(results, 5, async (r) => {
     const hd = await tmdbImages(r.title, r.year, isTv);
-    if (hd) { r.posterHD = hd.posterHD; r.backdrop = hd.backdrop; }
+    if (hd) { r.posterHD = hd.posterHD; r.backdrop = hd.backdrop; r.tmdbId = hd.tmdbId; r.tmdbType = hd.tmdbType; }
     return r;
   });
 }
@@ -307,6 +333,7 @@ async function runJob(job) {
       job.total = parseInt(res.headers.get('content-length') || '0', 10) || null;
     } else throw new Error('HTTP ' + res.status);
     if (job.total && job.total > MAX_FILE_BYTES) throw new Error('file too large (max 3 GB)');
+    pushActivity('started', job);
     ws = fs.createWriteStream(partPath, { flags: received > 0 ? 'a' : 'w' });
     job.received = received;
     let lastT = Date.now(), lastB = received;
@@ -324,6 +351,7 @@ async function runJob(job) {
     fs.renameSync(partPath, finalPath);
     job.fileName = path.basename(finalPath);
     job.status = 'done'; job.speed = 0; job.finishedAt = Date.now();
+    pushActivity('downloaded', job);
   } catch (e) {
     job.speed = 0;
     if (ws) {
@@ -342,12 +370,12 @@ async function runJob(job) {
     schedule();
   }
 }
-function addJob(url, fileName, owner = 'local') {
+function addJob(url, fileName, owner = 'local', source = 'direct') {
   const active = [...jobs.values()].filter((j) => j.owner === owner && (j.status === 'queued' || j.status === 'downloading')).length;
   if (active >= MAX_ACTIVE_PER_CLIENT) return null;
   const job = {
     id: String(++seq), url, fileName: cleanName(fileName || nameFromUrl(url)),
-    status: 'queued', received: 0, total: null, speed: 0, createdAt: Date.now(), owner,
+    status: 'queued', received: 0, total: null, speed: 0, createdAt: Date.now(), owner, source,
   };
   jobs.set(job.id, job);
   schedule();
@@ -434,12 +462,12 @@ const server = http.createServer(async (req, res) => {
         try {
           const base = transportBase(new URL(manifestUrl).toString());
           const manifest = await fetchAddonJson(base, '/manifest.json');
-          if (!manifest || !Array.isArray(manifest.catalogs) || !manifest.catalogs.length) {
-            return sendJson(res, { err: 'that addon has no catalogs for the landing page' }, 400);
+          if (!manifest || !manifest.id) {
+            return sendJson(res, { err: 'not a valid addon manifest' }, 400);
           }
           const addon = {
             id: manifest.id || base, name: manifest.name || base, manifestUrl, base,
-            catalogs: manifest.catalogs.slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
+            catalogs: (manifest.catalogs || []).slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
             addedAt: Date.now(),
           };
           const i = customAddons.findIndex((a) => a.manifestUrl === manifestUrl || a.id === addon.id);
@@ -480,6 +508,36 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { rails });
     }
 
+    if (req.method === 'GET' && p === '/api/trailer') {
+      const tmdbId = url.searchParams.get('tmdbId') || '';
+      const type = url.searchParams.get('type') === 'tv' ? 'tv' : 'movie';
+      if (!/^\d+$/.test(tmdbId)) return sendJson(res, { key: null });
+      const tkey = type + ':' + tmdbId;
+      if (trailerCache.has(tkey)) return sendJson(res, { key: trailerCache.get(tkey) });
+      let key = null;
+      try {
+        const data = await fetchTmdb(`/api/tmdb/${type}/${tmdbId}?api_key=&language=en-US&append_to_response=videos`);
+        const vids = ((data.videos && data.videos.results) || []).filter((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'));
+        vids.sort((a, b) => (a.type === 'Trailer' ? 0 : 1) - (b.type === 'Trailer' ? 0 : 1));
+        key = vids.length ? vids[0].key : null;
+      } catch {}
+      trailerCache.set(tkey, key);
+      return sendJson(res, { key });
+    }
+    if (req.method === 'GET' && p === '/api/official-addons') {
+      const officials = await getOfficialAddons();
+      const defaults = await getDefaultAddons();
+      const defaultBases = new Set(defaults.map((d) => d.base));
+      return sendJson(res, {
+        addons: officials.map((o) => ({ ...o, builtin: defaultBases.has(o.base), installed: defaultBases.has(o.base) || customAddons.some((c) => c.base === o.base) })),
+      });
+    }
+    if (req.method === 'GET' && p === '/api/activity') {
+      const now = Date.now();
+      for (const [id, t] of seenClients) if (now - t > 5 * 60 * 1000) seenClients.delete(id);
+      return sendJson(res, { activity, onlineNow: seenClients.size, totalSeen: allClients.size });
+    }
+
     const qm = p.match(/^\/api\/qualities\/([\w.\-]+)$/);
     if (req.method === 'GET' && qm) {
       const files = mp4Files(await archiveMetadata(qm[1]));
@@ -502,7 +560,7 @@ const server = http.createServer(async (req, res) => {
         for (const e of s.episodes) eps.push(e);
       }
       const cap = srm[2] === 'download-all' ? 200 : 100;
-      const added = eps.slice(0, cap).map((e) => addJob(epUrl(srm[1], e.name), e.fileName, ownerOf(req, url))).filter(Boolean);
+      const added = eps.slice(0, cap).map((e) => addJob(epUrl(srm[1], e.name), e.fileName, ownerOf(req, url), 'series')).filter(Boolean);
       return sendJson(res, { added: added.map(publicJob), count: added.length, skipped: eps.length - added.length });
     }
     const fjm = p.match(/^\/files\/job\/(\d+)$/);
@@ -546,7 +604,7 @@ const server = http.createServer(async (req, res) => {
       const owner = ownerOf(req, url);
       for (const u of urls) {
         if (typeof u !== 'string' || !/^https?:\/\//i.test(u)) continue;
-        const j = addJob(u.trim(), b.fileName && urls.length === 1 ? b.fileName : undefined, owner);
+        const j = addJob(u.trim(), b.fileName && urls.length === 1 ? b.fileName : undefined, owner, 'direct');
         if (j) added.push(j);
       }
       return sendJson(res, { added: added.map(publicJob) });
@@ -558,7 +616,7 @@ const server = http.createServer(async (req, res) => {
       const owner = ownerOf(req, url);
       for (const it of items.slice(0, 50)) {
         const [s] = await streamsFor(it.id, it.file || '');
-        const j = addJob(s.url, s.name, owner);
+        const j = addJob(s.url, s.name, owner, 'search');
         if (j) added.push(j);
       }
       return sendJson(res, { added: added.map(publicJob) });
