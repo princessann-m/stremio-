@@ -11,3 +11,5 @@ services:
         value: "22"
       - key: PUBLIC_MODE
         value: "1"
+      - key: ADMIN_CODE
+        sync: false

@@ -9,6 +9,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 
 const PORT = process.env.PORT || 7123;
 const HOST = '127.0.0.1';
@@ -20,6 +21,48 @@ const MAX_FILE_BYTES = 3 * 1024 * 1024 * 1024;
 const MAX_ACTIVE_PER_CLIENT = PUBLIC_MODE ? 10 : 1000;
 const ownerOf = (req, url) =>
   String((req.headers && req.headers['x-client-id']) || (url && url.searchParams.get('clientId')) || 'local').slice(0, 100);
+
+// --- owner admin (hidden /owner page) ---
+// Code comes from ADMIN_CODE env var (Render dashboard). Locally, if unset, a code
+// is generated once into admin-code.txt (gitignored, never committed).
+function loadAdminCode() {
+  if (process.env.ADMIN_CODE) return process.env.ADMIN_CODE;
+  if (PUBLIC_MODE) return null;
+  const f = path.join(ROOT, 'admin-code.txt');
+  try { const existing = fs.readFileSync(f, 'utf8').trim(); if (existing) return existing; } catch {}
+  const code = crypto.randomBytes(6).toString('hex');
+  try { fs.writeFileSync(f, code + '\n'); } catch {}
+  console.log('Owner access code generated in admin-code.txt (local only)');
+  return code;
+}
+const ADMIN_CODE = loadAdminCode();
+const adminSessions = new Map();
+function adminAuthed(req) {
+  if (!ADMIN_CODE) return false;
+  const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+  const h = req.headers['x-admin-code'];
+  if (h && crypto.timingSafeEqual(sha(h), sha(ADMIN_CODE))) return true;
+  const m = /(?:^|;\s*)sbd_admin=([^;]+)/.exec(req.headers.cookie || '');
+  if (m) {
+    const exp = adminSessions.get(m[1]);
+    if (exp && exp > Date.now()) return true;
+    if (exp) adminSessions.delete(m[1]);
+  }
+  return false;
+}
+const ADDONS_FILE = path.join(ROOT, 'addons.json');
+let customAddons = [];
+try { customAddons = JSON.parse(fs.readFileSync(ADDONS_FILE, 'utf8')) || []; } catch { customAddons = []; }
+function saveAddons() { try { fs.writeFileSync(ADDONS_FILE, JSON.stringify(customAddons, null, 2)); } catch {} }
+const transportBase = (u) => String(u).replace(/\/manifest\.json($|[?#])/i, '').replace(/\/$/, '');
+async function fetchAddonJson(base, suffix) {
+  const r = await fetch(base + suffix, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error('addon HTTP ' + r.status);
+  const text = await r.text();
+  if (text.length > 1048576) throw new Error('addon response too large');
+  return JSON.parse(text);
+}
+const railCache = new Map();
 fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
 
 // ---------- helpers ----------
@@ -303,6 +346,84 @@ const server = http.createServer(async (req, res) => {
       const hd = await tmdbImages((url.searchParams.get('title') || '').trim(), url.searchParams.get('year') || '', url.searchParams.get('type') === 'tv');
       return sendJson(res, hd || {});
     }
+    // --- owner admin ---
+    if (req.method === 'GET' && p === '/owner') {
+      const html = fs.readFileSync(path.join(ROOT, 'public', 'admin.html'));
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(html);
+    }
+    if (req.method === 'POST' && p === '/api/admin/login') {
+      const b = await readBody(req).catch(() => ({}));
+      if (!ADMIN_CODE) return sendJson(res, { err: 'ADMIN_CODE is not set on the server' }, 403);
+      const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+      if (!b.code || !crypto.timingSafeEqual(sha(b.code), sha(ADMIN_CODE))) return sendJson(res, { err: 'wrong code' }, 401);
+      const token = crypto.randomBytes(32).toString('hex');
+      adminSessions.set(token, Date.now() + 12 * 60 * 60 * 1000);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `sbd_admin=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=43200` });
+      return res.end('{"ok":true}');
+    }
+    if (req.method === 'POST' && p === '/api/admin/logout') {
+      const m = /(?:^|;\s*)sbd_admin=([^;]+)/.exec(req.headers.cookie || '');
+      if (m) adminSessions.delete(m[1]);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'sbd_admin=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0' });
+      return res.end('{"ok":true}');
+    }
+    if (req.method === 'GET' && p === '/api/admin/session') return sendJson(res, { authed: adminAuthed(req) });
+    if (p.startsWith('/api/admin/addons')) {
+      if (!adminAuthed(req)) return sendJson(res, { err: 'owner login required' }, 401);
+      if (req.method === 'GET') return sendJson(res, { addons: customAddons });
+      if (req.method === 'POST' && p === '/api/admin/addons') {
+        const b = await readBody(req).catch(() => ({}));
+        const manifestUrl = String(b.manifestUrl || '').trim();
+        if (!/^https?:\/\//i.test(manifestUrl)) return sendJson(res, { err: 'enter a manifest URL starting with http:// or https://' }, 400);
+        try {
+          const base = transportBase(new URL(manifestUrl).toString());
+          const manifest = await fetchAddonJson(base, '/manifest.json');
+          if (!manifest || !Array.isArray(manifest.catalogs) || !manifest.catalogs.length) {
+            return sendJson(res, { err: 'that addon has no catalogs for the landing page' }, 400);
+          }
+          const addon = {
+            id: manifest.id || base, name: manifest.name || base, manifestUrl, base,
+            catalogs: manifest.catalogs.slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
+            addedAt: Date.now(),
+          };
+          const i = customAddons.findIndex((a) => a.manifestUrl === manifestUrl || a.id === addon.id);
+          if (i >= 0) customAddons[i] = addon; else customAddons.push(addon);
+          saveAddons();
+          return sendJson(res, { addon });
+        } catch (e) { return sendJson(res, { err: String(e && e.message || e) }, 400); }
+      }
+      if (req.method === 'POST' && p === '/api/admin/addons/remove') {
+        const b = await readBody(req).catch(() => ({}));
+        customAddons = customAddons.filter((a) => a.manifestUrl !== b.manifestUrl && a.id !== b.id);
+        saveAddons();
+        return sendJson(res, { ok: true, addons: customAddons });
+      }
+      return sendJson(res, { err: 'not found' }, 404);
+    }
+    if (req.method === 'GET' && p === '/api/addon-rails') {
+      const rails = [];
+      for (const addon of customAddons) {
+        for (const cat of addon.catalogs.slice(0, 3)) {
+          const ckey = addon.base + '|' + cat.type + '|' + cat.id;
+          let items = null;
+          const hit = railCache.get(ckey);
+          if (hit && hit.expires > Date.now()) items = hit.items;
+          else {
+            try {
+              const data = await fetchAddonJson(addon.base, `/catalog/${encodeURIComponent(cat.type)}/${encodeURIComponent(cat.id)}/skip=0.json`);
+              items = ((data && data.metas) || []).slice(0, 20).map((m) => ({
+                id: m.id, name: m.name || m.title || m.id, poster: m.poster || null,
+                year: String(m.releaseInfo || (m.year) || '').slice(0, 4),
+              }));
+              railCache.set(ckey, { expires: Date.now() + 10 * 60 * 1000, items });
+            } catch { items = null; }
+          }
+          if (items && items.length) rails.push({ addon: addon.name, catalog: cat.name || cat.id, type: cat.type, items });
+        }
+      }
+      return sendJson(res, { rails });
+    }
+
     const qm = p.match(/^\/api\/qualities\/([\w.\-]+)$/);
     if (req.method === 'GET' && qm) {
       const files = mp4Files(await archiveMetadata(qm[1]));

@@ -79,7 +79,8 @@
   /* ---- poster rail ---- */
   .railrow{display:flex;gap:16px;overflow-x:auto;padding:16px 2px 20px;scroll-snap-type:x mandatory;scroll-behavior:smooth}
   .railcard{flex:0 0 152px;scroll-snap-align:start;background:none;border:0;padding:0;text-align:left;color:var(--txt)}
-  .railcard .pw{aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:#0d1420;border:1px solid var(--line);transition:transform .25s,box-shadow .25s,border-color .25s}
+  .railcard .pw{display:block;aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:#0d1420;border:1px solid var(--line);transition:transform .25s,box-shadow .25s,border-color .25s}
+  .railcard .pwfallback{display:grid;place-items:center;width:100%;height:100%;font-size:52px;font-weight:800;color:#8b7cff;background:linear-gradient(160deg,#1b2740,#0e1626)}
   .railcard img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s}
   .railcard:hover .pw{transform:translateY(-6px) scale(1.03);border-color:rgba(124,108,255,.7);box-shadow:0 18px 36px rgba(0,0,0,.55)}
   .railcard:hover img{transform:scale(1.08)}
@@ -197,6 +198,8 @@
         <div class="scrollbtns"><button class="scrollbtn" data-target="railSeries" data-dir="-1">‹</button> <button class="scrollbtn" data-target="railSeries" data-dir="1">›</button></div>
       </div>
       <div class="railrow" id="railSeries"></div>
+
+      <div id="addonRails"></div>
 
       <section id="resultsSection" hidden>
         <h2>Results</h2>
@@ -319,6 +322,28 @@ $('#navDownloads').onclick = () => showView('queue');
 $('#navLinks').onclick = () => { showView('queue'); setTimeout(() => $('#linksSection').scrollIntoView({ behavior: 'smooth' }), 60); };
 $('#navTop').onclick = () => { showView('home'); };
 renderRails();
+loadAddonRails();
+
+async function loadAddonRails() {
+  try {
+    const r = await (await fetch('/api/addon-rails')).json();
+    const box = $('#addonRails'); box.innerHTML = '';
+    for (const rail of (r.rails || [])) {
+      const rm = rail.type === 'series' ? 'tv' : 'movie';
+      const head = document.createElement('div'); head.className = 'headrow';
+      head.innerHTML = `<h2>${esc(rail.addon)} — ${esc(rail.catalog)}</h2><div class="sp"></div><div class="scrollbtns"><button data-dir="-1">‹</button> <button data-dir="1">›</button></div>`;
+      const row = document.createElement('div'); row.className = 'railrow';
+      row.innerHTML = rail.items.map(m => `
+        <button class="railcard" data-title="${esc(m.name)}" data-rm="${rm}">
+          <span class="pw">${m.poster ? `<img src="${esc(m.poster)}" alt="" loading="lazy" onerror="this.closest('.railcard').style.display='none'">` : `<span class="pwfallback">${esc((m.name || '?').charAt(0))}</span>`}</span>
+          <span class="t">${esc(m.name)}</span><span class="y">${esc(m.year)}</span>
+        </button>`).join('');
+      head.querySelectorAll('button').forEach(b => b.onclick = () => row.scrollBy({ left: 560 * (+b.dataset.dir || 1), behavior: 'smooth' }));
+      row.querySelectorAll('.railcard').forEach(c => c.onclick = () => { homeActive = false; setMode(rm); $('#q').value = c.dataset.title; doSearch(c.dataset.title); });
+      box.append(head, row);
+    }
+  } catch {}
+}
 
 async function doSearch(q) {
   q = (q || $('#q').value).trim(); if (!q) return;

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner Panel — Stremio Batch Downloader</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{--bg:#0a0f1a;--panel:#121a2a;--line:#233148;--txt:#eef2f8;--mut:#93a5b8;--acc:#7c6cff;--good:#22c55e}
+  *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:radial-gradient(900px 480px at 80% -10%,rgba(109,92,255,.16),transparent 60%),var(--bg);color:var(--txt)}
+  .wrap{max-width:760px;margin:0 auto;padding:42px 20px}
+  h1{font-size:28px;margin:0 0 6px}.sub{color:var(--mut);margin:0 0 22px}
+  .panel{background:linear-gradient(180deg,#131d2f,#0f1726);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px}
+  input{width:100%;padding:12px 14px;border-radius:11px;border:1px solid var(--line);background:#0d1420;color:var(--txt);font-size:15px;margin-bottom:10px}
+  input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(124,108,255,.22)}
+  button{cursor:pointer;border:0;border-radius:11px;padding:11px 18px;font-weight:600;background:#1a2538;color:var(--txt);border:1px solid var(--line)}
+  button.primary{background:linear-gradient(135deg,#7c6cff,#4f46e5);color:#fff;border-color:transparent;box-shadow:0 8px 22px rgba(109,92,255,.35)}
+  button.small{padding:6px 11px;font-size:12px;border-radius:8px}
+  .err{color:#fca5a5;min-height:22px}.ok{color:#86efac}
+  .addon{border:1px solid var(--line);border-radius:13px;padding:14px 16px;margin-bottom:10px;background:#0f1726}
+  .addon .nm{font-weight:700}.addon .url{color:var(--mut);font-size:12px;word-break:break-all}
+  .row{display:flex;gap:10px;align-items:center}.row .sp{flex:1}.hint{color:var(--mut);font-size:13px}
+  code{background:#0d1420;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Owner Panel</h1>
+  <p class="sub">Private owner area — enter your access code. Added addons appear as new poster rails on the landing page, and clicking a poster searches the legal download sources.</p>
+
+  <div class="panel" id="loginPanel">
+    <div class="err" id="loginErr"></div>
+    <input type="password" id="code" placeholder="Owner access code" autocomplete="current-password">
+    <button class="primary" id="loginBtn">Enter owner panel</button>
+  </div>
+
+  <div id="mainPanel" hidden>
+    <div class="panel">
+      <h2 style="margin:0 0 6px">Add an addon</h2>
+      <p class="hint" style="margin:0 0 12px">Paste a Stremio addon <b>manifest URL</b> (ends with <code>/manifest.json</code>). Its catalogs become landing-page rails — the movies you see there will come from this addon. Downloads still use the built-in legal sources.</p>
+      <div class="err" id="addErr"></div>
+      <input type="url" id="manifestUrl" placeholder="https://example-addon.com/manifest.json">
+      <button class="primary" id="addBtn">Add addon</button>
+      <span class="hint" id="addOk" style="margin-left:10px"></span>
+    </div>
+
+    <div class="panel">
+      <div class="row"><h2 style="margin:0">Your addons</h2><div class="sp"></div>
+      <button class="small" id="logoutBtn">Log out</button></div>
+      <div id="list" style="margin-top:14px"><p class="hint">Loading…</p></div>
+      <p class="hint" style="margin-top:14px">Tip: open the <a href="/" style="color:#7dd3fc">home page</a> to see the landing rails change. On the free public server, this list is stored on the server disk and resets when it sleeps/redeploys — just add the addon again after it wakes. Locally it is saved permanently in <code>addons.json</code>.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+async function session() {
+  try {
+    const r = await (await fetch('/api/admin/session')).json();
+    $('#loginPanel').hidden = r.authed; $('#mainPanel').hidden = !r.authed;
+    if (r.authed) renderList();
+  } catch {}
+}
+async function renderList() {
+  const r = await (await fetch('/api/admin/addons')).json();
+  const list = r.addons || [];
+  $('#list').innerHTML = list.length ? list.map(a => `
+    <div class="addon">
+      <div class="row"><span class="nm">${esc(a.name)}</span><div class="sp"></div>
+      <button class="small" data-remove="${esc(a.manifestUrl)}">Remove</button></div>
+      <div class="url">${esc(a.manifestUrl)}</div>
+      <div class="hint" style="margin-top:5px">Catalogs: ${esc(a.catalogs.map(c => c.name).join(' • '))}</div>
+    </div>`).join('') : '<p class="hint">No addons added yet.</p>';
+  $('#list').querySelectorAll('[data-remove]').forEach(b => b.onclick = async () => {
+    await fetch('/api/admin/addons/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl: b.dataset.remove }) });
+    renderList();
+  });
+}
+$('#loginBtn').onclick = async () => {
+  $('#loginErr').textContent = '';
+  const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('#code').value }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && j.ok) session();
+  else $('#loginErr').textContent = j.err || 'Login failed';
+};
+$('#code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#loginBtn').click(); });
+$('#addBtn').onclick = async () => {
+  $('#addErr').textContent = ''; $('#addOk').textContent = '';
+  try {
+    const r = await fetch('/api/admin/addons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl: $('#manifestUrl').value.trim() }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('#addErr').textContent = j.err || 'Could not add addon'; return; }
+    $('#addOk').className = 'ok'; $('#addOk').textContent = 'Added “' + j.addon.name + '” — see it on the home page.';
+    $('#manifestUrl').value = '';
+    renderList();
+  } catch (e) { $('#addErr').textContent = e.message; }
+};
+$('#logoutBtn').onclick = async () => { await fetch('/api/admin/logout', { method: 'POST' }); session(); };
+session();
+</script>
+</body>
+</html>

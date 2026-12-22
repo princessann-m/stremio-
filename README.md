@@ -30,6 +30,16 @@ You get a free `*.onrender.com` URL with HTTPS. Note the free plan sleeps
 after ~15 idle minutes (first visitor wakes it in about a minute) and its
 disk is temporary, so download finished files promptly.
 
+## Owner panel
+
+Visit `/owner` and enter your owner access code (the `ADMIN_CODE`
+environment variable on the server; locally a code is generated once into
+`admin-code.txt`). Paste an addon manifest URL there and its catalogs appear
+as new poster rails on the landing page. Added addons are stored in
+`addons.json` (gitignored; on free hosting it resets when the server
+sleeps/redeploys, so just add again). Poster clicks search the built-in
+legal download sources above.
+
 ## Legal note
 
 Only free/open-licence sources are used (Internet Archive open collections
