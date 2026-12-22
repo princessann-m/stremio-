@@ -227,6 +227,7 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
+const clientId = (() => { try { let v = localStorage.getItem('sbd-client-id'); if (!v) { v = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Date.now() + '-' + Math.random().toString(36).slice(2)); localStorage.setItem('sbd-client-id', v); } return v; } catch { return 'local-browser'; } })();
 const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const fmt = (n) => n == null ? '…' : n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1)+' KB' : n < 1073741824 ? (n/1048576).toFixed(1)+' MB' : (n/1073741824).toFixed(2)+' GB';
 let mode = 'movie';
@@ -342,19 +343,19 @@ async function addItems(indexes) {
     const sel = document.querySelector(`select[data-q="${i}"]`);
     return { id: currentResults[i].id, file: sel && sel.value ? sel.value : '' };
   });
-  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ items }) });
   refreshJobs();
 }
 $('#searchForm').onsubmit = (e) => { e.preventDefault(); doSearch(); };
 $('#selectAll').onclick = () => { document.querySelectorAll('.sel').forEach(c => c.checked = true); updateSelCount(); };
 $('#addSelected').onclick = async () => {
   const items = selectedItems(); if (!items.length) return;
-  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ items }) });
   refreshJobs(); showView('queue');
 };
 $('#featDownload').onclick = async (e) => {
   e.target.textContent = 'Adding…';
-  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [{ id: 'Night.Of.The.Living.Dead_1080p' }] }) });
+  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ items: [{ id: 'Night.Of.The.Living.Dead_1080p' }] }) });
   e.target.textContent = '▶  Download now';
   refreshJobs(); showView('queue');
 };
@@ -387,7 +388,7 @@ async function downloadSeries(action, season, btn) {
   if (btn) btn.textContent = 'Adding…';
   try {
     const r = await (await fetch('/api/series/' + encodeURIComponent(currentSeriesId) + '/' + action, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
       body: JSON.stringify(season ? { season } : {}),
     })).json();
     if (btn) btn.textContent = `Added ${r.count} episode(s) to queue`;
@@ -399,16 +400,16 @@ $('#dlWholeSeries').onclick = (e) => downloadSeries('download-all', null, e.targ
 $('#addLinks').onclick = async () => {
   const urls = $('#links').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   if (!urls.length) return;
-  await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls }) });
+  await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ urls }) });
   $('#links').value = ''; refreshJobs();
 };
 $('#openFolder').onclick = () => fetch('/api/open-downloads', { method: 'POST' });
-$('#clearFinished').onclick = async () => { await fetch('/api/clear-finished', { method: 'POST' }); refreshJobs(); };
+$('#clearFinished').onclick = async () => { await fetch('/api/clear-finished', { method: 'POST', headers: { 'X-Client-Id': clientId } }); refreshJobs(); };
 
-async function act(id, action) { await fetch(`/api/jobs/${id}/${action}`, { method: 'POST' }); refreshJobs(); }
+async function act(id, action) { await fetch(`/api/jobs/${id}/${action}`, { method: 'POST', headers: { 'X-Client-Id': clientId } }); refreshJobs(); }
 async function refreshJobs() {
   try {
-    const r = await (await fetch('/api/jobs')).json();
+    const r = await (await fetch('/api/jobs', { headers: { 'X-Client-Id': clientId } })).json();
     if (r.downloadDir && $('#dirPath')) $('#dirPath').textContent = r.downloadDir;
     const jobs = r.jobs || [];
     const counts = {};
@@ -424,7 +425,7 @@ async function refreshJobs() {
       if (j.status === 'downloading') btns.push(`<button class="small" onclick="act(${j.id},'pause')">Pause</button>`);
       if (j.status === 'paused') btns.push(`<button class="small primary" onclick="act(${j.id},'resume')">Resume</button>`);
       if (['downloading','queued','paused'].includes(j.status)) btns.push(`<button class="small" onclick="act(${j.id},'cancel')">Cancel</button>`);
-      if (j.status === 'done') btns.push(`<a class="small" href="/files/${encodeURIComponent(j.fileName)}">Download file</a>`);
+      if (j.status === 'done') btns.push(`<a class="small" href="/files/job/${j.id}?clientId=${encodeURIComponent(clientId)}">Download file</a>`);
       btns.push(`<button class="small" onclick="act(${j.id},'remove')">Remove</button>`);
       return `<div class="job">
         <div class="top"><span class="nm">${esc(j.fileName)}</span><span class="pill ${j.status}">${j.status}</span>

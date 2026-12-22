@@ -15,6 +15,11 @@ const HOST = '127.0.0.1';
 const ROOT = __dirname;
 const DOWNLOAD_DIR = process.env.DOWNLOAD_DIR || path.join(ROOT, 'downloads');
 const CONCURRENCY = 3;
+const PUBLIC_MODE = process.env.PUBLIC_MODE === '1';
+const MAX_FILE_BYTES = 3 * 1024 * 1024 * 1024;
+const MAX_ACTIVE_PER_CLIENT = PUBLIC_MODE ? 10 : 1000;
+const ownerOf = (req, url) =>
+  String((req.headers && req.headers['x-client-id']) || (url && url.searchParams.get('clientId')) || 'local').slice(0, 100);
 fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
 
 // ---------- helpers ----------
@@ -217,6 +222,7 @@ async function runJob(job) {
       received = 0; // fresh download (range ignored)
       job.total = parseInt(res.headers.get('content-length') || '0', 10) || null;
     } else throw new Error('HTTP ' + res.status);
+    if (job.total && job.total > MAX_FILE_BYTES) throw new Error('file too large (max 3 GB)');
     ws = fs.createWriteStream(partPath, { flags: received > 0 ? 'a' : 'w' });
     job.received = received;
     let lastT = Date.now(), lastB = received;
@@ -233,7 +239,7 @@ async function runJob(job) {
     const finalPath = uniqueFinalPath(job.fileName);
     fs.renameSync(partPath, finalPath);
     job.fileName = path.basename(finalPath);
-    job.status = 'done'; job.speed = 0;
+    job.status = 'done'; job.speed = 0; job.finishedAt = Date.now();
   } catch (e) {
     job.speed = 0;
     if (ws) {
@@ -252,10 +258,12 @@ async function runJob(job) {
     schedule();
   }
 }
-function addJob(url, fileName) {
+function addJob(url, fileName, owner = 'local') {
+  const active = [...jobs.values()].filter((j) => j.owner === owner && (j.status === 'queued' || j.status === 'downloading')).length;
+  if (active >= MAX_ACTIVE_PER_CLIENT) return null;
   const job = {
     id: String(++seq), url, fileName: cleanName(fileName || nameFromUrl(url)),
-    status: 'queued', received: 0, total: null, speed: 0, createdAt: Date.now(),
+    status: 'queued', received: 0, total: null, speed: 0, createdAt: Date.now(), owner,
   };
   jobs.set(job.id, job);
   schedule();
@@ -317,11 +325,26 @@ const server = http.createServer(async (req, res) => {
         for (const e of s.episodes) eps.push(e);
       }
       const cap = srm[2] === 'download-all' ? 200 : 100;
-      const added = eps.slice(0, cap).map((e) => addJob(epUrl(srm[1], e.name), e.fileName));
+      const added = eps.slice(0, cap).map((e) => addJob(epUrl(srm[1], e.name), e.fileName, ownerOf(req, url))).filter(Boolean);
       return sendJson(res, { added: added.map(publicJob), count: added.length, skipped: eps.length - added.length });
     }
+    const fjm = p.match(/^\/files\/job\/(\d+)$/);
+    if (req.method === 'GET' && fjm) {
+      const job = jobs.get(fjm[1]);
+      if (!job || job.status !== 'done') return sendJson(res, { err: 'not found' }, 404);
+      if (job.owner !== ownerOf(req, url)) return sendJson(res, { err: 'not your file' }, 403);
+      const fp = path.join(DOWNLOAD_DIR, job.fileName);
+      if (!fs.existsSync(fp)) return sendJson(res, { err: 'not found' }, 404);
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': fs.statSync(fp).size,
+        'Content-Disposition': `attachment; filename="${job.fileName.replace(/"/g, '')}"`,
+      });
+      fs.createReadStream(fp).pipe(res);
+      return;
+    }
     const fm = p.match(/^\/files\/(.+)$/);
-    if (req.method === 'GET' && fm) {
+    if (req.method === 'GET' && fm && !PUBLIC_MODE) {
       let name;
       try { name = decodeURIComponent(fm[1]); } catch { return sendJson(res, { err: 'bad name' }, 404); }
       if (name.includes('/') || name.includes('\\') || name.includes('..')) return sendJson(res, { err: 'not found' }, 404);
@@ -335,14 +358,19 @@ const server = http.createServer(async (req, res) => {
       fs.createReadStream(fp).pipe(res);
       return;
     }
-    if (req.method === 'GET' && p === '/api/jobs') return sendJson(res, { jobs: [...jobs.values()].map(publicJob), downloadDir: DOWNLOAD_DIR });
+    if (req.method === 'GET' && p === '/api/jobs') {
+      const owner = ownerOf(req, url);
+      return sendJson(res, { jobs: [...jobs.values()].filter((j) => j.owner === owner).map(publicJob), downloadDir: DOWNLOAD_DIR });
+    }
     if (req.method === 'POST' && p === '/api/jobs') {
       const b = await readBody(req);
       const urls = Array.isArray(b.urls) ? b.urls : (b.url ? [b.url] : []);
       const added = [];
+      const owner = ownerOf(req, url);
       for (const u of urls) {
         if (typeof u !== 'string' || !/^https?:\/\//i.test(u)) continue;
-        added.push(addJob(u.trim(), b.fileName && urls.length === 1 ? b.fileName : undefined));
+        const j = addJob(u.trim(), b.fileName && urls.length === 1 ? b.fileName : undefined, owner);
+        if (j) added.push(j);
       }
       return sendJson(res, { added: added.map(publicJob) });
     }
@@ -350,9 +378,11 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const items = Array.isArray(b.items) ? b.items : [];
       const added = [];
+      const owner = ownerOf(req, url);
       for (const it of items.slice(0, 50)) {
         const [s] = await streamsFor(it.id, it.file || '');
-        added.push(addJob(s.url, s.name));
+        const j = addJob(s.url, s.name, owner);
+        if (j) added.push(j);
       }
       return sendJson(res, { added: added.map(publicJob) });
     }
@@ -360,6 +390,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && jm) {
       const job = jobs.get(jm[1]);
       if (!job) return sendJson(res, { err: 'not found' }, 404);
+      if (job.owner !== ownerOf(req, url)) return sendJson(res, { err: 'not your job' }, 403);
       const act = jm[2];
       if (act === 'pause' && job.status === 'downloading') { job.status = 'paused'; running.get(job.id)?.abort(); }
       else if (act === 'resume' && job.status === 'paused') { job.status = 'queued'; schedule(); }
@@ -374,7 +405,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { job: job.id === jm[1] && jobs.has(job.id) ? publicJob(job) : null });
     }
     if (req.method === 'POST' && p === '/api/clear-finished') {
-      for (const j of [...jobs.values()]) if (j.status === 'done' || j.status === 'cancelled' || j.status === 'error') jobs.delete(j.id);
+      const owner = ownerOf(req, url);
+      for (const j of [...jobs.values()]) if (j.owner === owner && (j.status === 'done' || j.status === 'cancelled' || j.status === 'error')) jobs.delete(j.id);
       return sendJson(res, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/open-downloads') {
@@ -386,6 +418,18 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, { err: String(e && e.message || e) }, 500);
   }
 });
+
+if (PUBLIC_MODE) {
+  setInterval(() => {
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    for (const j of [...jobs.values()]) {
+      if (j.status === 'done' && (j.finishedAt || j.createdAt) < cutoff) {
+        try { fs.unlinkSync(path.join(DOWNLOAD_DIR, j.fileName)); } catch {}
+        jobs.delete(j.id);
+      }
+    }
+  }, 5 * 60 * 1000);
+}
 
 server.listen(PORT, () =>
   console.log(`Stremio Batch Downloader on http://localhost:${PORT}/ and http://127.0.0.1:${PORT}/  downloads -> ${DOWNLOAD_DIR}`));
