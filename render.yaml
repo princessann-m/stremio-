@@ -13,3 +13,5 @@ services:
         value: "1"
       - key: ADMIN_CODE
         sync: false
+      - key: OWNER_TRIGGER
+        sync: false

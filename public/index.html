@@ -349,6 +349,7 @@ async function loadAddonRails() {
 
 async function doSearch(q) {
   q = (q || $('#q').value).trim(); if (!q) return;
+  try { const t = await (await fetch('/api/owner-trigger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: q }) })).json(); if (t.ok) { location.href = '/owner'; return; } } catch {}
   showView('home');
   $('#resultsSection').hidden = false;
   $('#resultsSection').scrollIntoView({ block: 'start' });

@@ -37,6 +37,13 @@ function loadAdminCode() {
 }
 const ADMIN_CODE = loadAdminCode();
 const adminSessions = new Map();
+const triggerFails = new Map();
+function grantAdmin(res) {
+  const token = crypto.randomBytes(32).toString('hex');
+  adminSessions.set(token, Date.now() + 12 * 60 * 60 * 1000);
+  res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `sbd_admin=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=43200` });
+  res.end('{"ok":true}');
+}
 function adminAuthed(req) {
   if (!ADMIN_CODE) return false;
   const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
@@ -390,10 +397,25 @@ const server = http.createServer(async (req, res) => {
       if (!ADMIN_CODE) return sendJson(res, { err: 'ADMIN_CODE is not set on the server' }, 403);
       const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
       if (!b.code || !crypto.timingSafeEqual(sha(b.code), sha(ADMIN_CODE))) return sendJson(res, { err: 'wrong code' }, 401);
-      const token = crypto.randomBytes(32).toString('hex');
-      adminSessions.set(token, Date.now() + 12 * 60 * 60 * 1000);
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `sbd_admin=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=43200` });
-      return res.end('{"ok":true}');
+      return grantAdmin(res);
+    }
+    if (req.method === 'POST' && p === '/api/owner-trigger') {
+      const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || 'unknown');
+      const now = Date.now();
+      const rec = triggerFails.get(ip);
+      if (rec && rec.lockUntil > now) return sendJson(res, { ok: false }, 429);
+      const b = await readBody(req).catch(() => ({}));
+      const expected = process.env.OWNER_TRIGGER || '';
+      const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+      const word = String(b.word || '').trim().toLowerCase();
+      if (expected && word && crypto.timingSafeEqual(sha(word), sha(expected.trim().toLowerCase()))) {
+        triggerFails.delete(ip);
+        return grantAdmin(res);
+      }
+      const entry = { count: ((rec && rec.count) || 0) + 1, lockUntil: 0 };
+      if (entry.count >= 10) { entry.lockUntil = now + 5 * 60 * 1000; entry.count = 0; }
+      triggerFails.set(ip, entry);
+      return sendJson(res, { ok: false });
     }
     if (req.method === 'POST' && p === '/api/admin/logout') {
       const m = /(?:^|;\s*)sbd_admin=([^;]+)/.exec(req.headers.cookie || '');

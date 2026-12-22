@@ -34,7 +34,8 @@ disk is temporary, so download finished files promptly.
 
 Visit `/owner` and enter your owner access code (the `ADMIN_CODE`
 environment variable on the server; locally a code is generated once into
-`admin-code.txt`). Paste an addon manifest URL there and its catalogs appear
+`admin-code.txt`). Optionally set `OWNER_TRIGGER`: typing that word in the
+site search bar instantly opens the owner panel already logged in. Paste an addon manifest URL there and its catalogs appear
 as new poster rails on the landing page. Added addons are stored in
 `addons.json` (gitignored; on free hosting it resets when the server
 sleeps/redeploys, so just add again). Poster clicks search the built-in
