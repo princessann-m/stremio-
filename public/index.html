@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stremio Batch Downloader — Watch Offline</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236d5cff'/%3E%3Ctext x='16' y='22' font-size='15' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3ESd%3C/text%3E%3C/svg%3E">
+<meta name="description" content="Search free public-domain movies & series, pick a quality, and download full seasons or whole series in one click — files go straight to your PC.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Stremio Batch Downloader — Watch Offline">
+<meta property="og:description" content="Search free public-domain movies & series, pick a quality, and download full seasons or whole series in one click.">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0a0f1a">
+<style>
+  :root{--bg:#0a0f1a;--panel:#121a2a;--panel2:#1a2538;--line:#233148;--txt:#eef2f8;--mut:#93a5b8;--acc:#6d5cff;--acc2:#38bdf8;--good:#22c55e}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 520px at 80% -10%,rgba(109,92,255,.16),transparent 60%),radial-gradient(900px 500px at 10% 0%,rgba(56,189,248,.10),transparent 55%),var(--bg);color:var(--txt)}
+  ::selection{background:rgba(109,92,255,.4)}
+  ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#26354e;border-radius:8px;border:2px solid var(--bg)}::-webkit-scrollbar-track{background:transparent}
+  button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;font-weight:600;background:var(--panel2);color:var(--txt);border:1px solid var(--line);transition:transform .15s,box-shadow .15s,filter .15s,border-color .15s}
+  button:hover{filter:brightness(1.2);border-color:#334865}button:active{transform:scale(.97)}
+  button.primary{background:linear-gradient(135deg,#7c6cff,#4f46e5);color:#fff;border-color:transparent;box-shadow:0 8px 22px rgba(109,92,255,.35)}
+  button.primary:hover{box-shadow:0 12px 28px rgba(109,92,255,.5)}
+  button.small{padding:6px 11px;font-size:12px;border-radius:8px}
+  a.small{display:inline-block;padding:6px 11px;font-size:12px;border-radius:8px;background:linear-gradient(135deg,#7c6cff,#4f46e5);border:1px solid transparent;color:#fff;text-decoration:none;font-weight:600}
+  select,textarea,input{font-family:inherit}
+
+  /* ---- Stremio-style icon rail ---- */
+  .rail{position:fixed;inset:0 auto 0 0;width:76px;background:rgba(11,16,27,.85);backdrop-filter:blur(14px);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;z-index:20}
+  .rail .logo{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#7c6cff,#38bdf8);display:grid;place-items:center;box-shadow:0 8px 22px rgba(109,92,255,.45);margin-bottom:22px}
+  .rail nav{display:flex;flex-direction:column;gap:6px;align-items:center}
+  .ricon{width:52px;height:52px;border-radius:14px;background:transparent;border:1px solid transparent;color:#8fa3ba;display:grid;place-items:center;position:relative;transition:all .2s}
+  .ricon svg{width:23px;height:23px}
+  .ricon:hover{color:#fff;background:rgba(255,255,255,.06);border-color:var(--line)}
+  .ricon.active{color:#fff;background:linear-gradient(135deg,rgba(124,108,255,.28),rgba(56,189,248,.16));border-color:rgba(124,108,255,.5)}
+  .ricon.active::before{content:"";position:absolute;left:-12px;top:50%;transform:translateY(-50%);width:3px;height:24px;border-radius:3px;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+  .ricon .bdg{position:absolute;top:6px;right:6px;min-width:18px;height:18px;border-radius:99px;background:var(--good);color:#04120a;font-size:10px;font-weight:800;display:grid;place-items:center;padding:0 5px}
+  .ricon .bdg[hidden]{display:none}
+  .rail .sp{flex:1}
+
+  .main{margin-left:76px;min-height:100vh}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 26px}
+  /* ---- top bar ---- */
+  .topbar{position:sticky;top:0;z-index:15;background:rgba(10,15,26,.78);backdrop-filter:blur(14px);border-bottom:1px solid rgba(35,49,72,.7)}
+  .topbar .in{display:flex;align-items:center;gap:16px;height:64px}
+  .viewtitle{font-size:19px;font-weight:700;letter-spacing:-.01em}
+  .topsearch{margin-left:auto;display:flex;align-items:center;background:rgba(18,26,42,.9);border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 18px;min-width:340px;transition:border-color .2s,box-shadow .2s}
+  .topsearch:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px rgba(109,92,255,.22)}
+  .topsearch input{flex:1;background:none;border:0;outline:none;color:var(--txt);font-size:14px}
+  .topsearch button{border-radius:999px;width:38px;height:38px;padding:0;display:grid;place-items:center}
+  .topsearch svg{width:18px;height:18px}
+
+  /* ---- featured banner (Stremio board hero) ---- */
+  .feat{position:relative;border-radius:22px;overflow:hidden;margin:22px 0 8px;min-height:340px;display:flex;align-items:flex-end;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  .feat img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(1px) brightness(.75);transform:scale(1.06)}
+  .feat .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,10,18,.92) 20%,rgba(7,10,18,.45) 60%,transparent),linear-gradient(0deg,rgba(7,10,18,.85),transparent 55%)}
+  .feat .ct{position:relative;padding:34px 38px;max-width:640px}
+  .feat .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.12em;color:#c4b5fd;border:1px solid rgba(167,139,250,.5);background:rgba(76,29,149,.35);border-radius:999px;padding:3px 11px;margin-bottom:12px}
+  .feat h1{font-size:40px;margin:0 0 8px;letter-spacing:-.02em;text-shadow:0 4px 24px rgba(0,0,0,.6)}
+  .feat .meta{color:#cbd5e1;font-size:13px;margin-bottom:10px}
+  .feat p{color:#aebdd0;margin:0 0 20px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .feat .acts{display:flex;gap:10px;flex-wrap:wrap}
+  .feat .poster{position:absolute;right:38px;bottom:0;height:88%;border-radius:16px 16px 0 0;box-shadow:0 20px 50px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.14);opacity:.92}
+  @media (max-width:1080px){.feat .poster{display:none}}
+
+  h2{margin:32px 0 4px;font-size:21px;letter-spacing:-.01em}
+  .sub{color:var(--mut);margin:0 0 14px}
+  .headrow{display:flex;align-items:end;gap:12px}.headrow .sp{flex:1}
+  .scrollbtns button{width:36px;height:36px;padding:0;border-radius:50%;font-size:17px}
+  /* ---- poster rail ---- */
+  .railrow{display:flex;gap:16px;overflow-x:auto;padding:16px 2px 20px;scroll-snap-type:x mandatory;scroll-behavior:smooth}
+  .railcard{flex:0 0 152px;scroll-snap-align:start;background:none;border:0;padding:0;text-align:left;color:var(--txt)}
+  .railcard .pw{aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:#0d1420;border:1px solid var(--line);transition:transform .25s,box-shadow .25s,border-color .25s}
+  .railcard img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s}
+  .railcard:hover .pw{transform:translateY(-6px) scale(1.03);border-color:rgba(124,108,255,.7);box-shadow:0 18px 36px rgba(0,0,0,.55)}
+  .railcard:hover img{transform:scale(1.08)}
+  .railcard .t{display:block;margin-top:9px;font-size:13px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .railcard .y{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+
+  /* ---- results poster grid ---- */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:20px;margin-top:16px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  .card{background:linear-gradient(180deg,#131d2f,#0f1726);border:1px solid var(--line);border-radius:16px;overflow:hidden;animation:fadeUp .5s both;transition:transform .25s,box-shadow .25s,border-color .25s}
+  .card:hover{transform:translateY(-6px);border-color:#334a68;box-shadow:0 20px 42px rgba(0,0,0,.55)}
+  .card .pw{aspect-ratio:2/3;overflow:hidden;background:#0d1420}
+  .card .pw img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .45s}
+  .card:hover .pw img{transform:scale(1.07)}
+  .card .bd{padding:12px 13px 14px}
+  .card h3{margin:0 0 4px;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:38px}
+  .meta{color:var(--mut);font-size:12px;margin-bottom:8px}
+  .card select{width:100%;margin:6px 0 10px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:7px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row .sp{flex:1}
+
+  /* ---- series panel ---- */
+  .season{background:linear-gradient(180deg,#141d2e,#0f1726);border:1px solid #2b3a2e;border-left:4px solid var(--acc);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 14px 34px rgba(0,0,0,.4);animation:fadeUp .45s both}
+  .season h3{margin:0}.season ul{margin:12px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 22px;color:var(--mut);font-size:13px}
+  .season li{border-bottom:1px dashed rgba(255,255,255,.07);padding:4px 0;word-break:break-all}
+
+  /* ---- queue ---- */
+  textarea{width:100%;min-height:86px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font:14px ui-monospace,Consolas,monospace;transition:border-color .2s,box-shadow .2s}
+  textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(109,92,255,.2)}
+  .job{background:linear-gradient(180deg,#131d2f,#0f1726);border:1px solid var(--line);border-radius:14px;padding:13px 16px;margin-bottom:10px;animation:fadeUp .35s both}
+  .job .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .job .nm{font-weight:600;word-break:break-all}
+  .pill{font-size:11px;border-radius:999px;padding:2px 10px;border:1px solid var(--line);color:var(--mut)}
+  .pill.downloading{color:#7dd3fc;border-color:#075985;background:rgba(14,165,233,.1)}
+  .pill.done{color:#86efac;border-color:#14532d;background:rgba(34,197,94,.1)}
+  .pill.error{color:#fca5a5;border-color:#7f1d1d}
+  .pill.paused{color:#fde68a;border-color:#713f12}
+  .bar2{height:8px;background:#0b1220;border-radius:99px;overflow:hidden;margin:10px 0 6px}
+  .fill{height:100%;background:linear-gradient(90deg,#7c6cff,#38bdf8);box-shadow:0 0 12px rgba(124,108,255,.6);width:0%;transition:width .4s}
+  .fill.indet{width:40%;animation:slide 1.1s infinite alternate}@keyframes slide{from{margin-left:0}to{margin-left:60%}}
+  .jmeta{color:var(--mut);font-size:12px}
+  .empty{color:var(--mut);border:1px dashed var(--line);border-radius:14px;padding:26px;text-align:center}
+  footer{border-top:1px solid var(--line);margin-top:44px;padding:22px 0 34px;color:var(--mut);font-size:12px}
+  @media (max-width:760px){.main{margin-left:0}.rail{display:none}.topsearch{min-width:0;flex:1}.feat h1{font-size:30px}.feat .poster{display:none}.wrap{padding:0 16px}}
+</style>
+</head>
+<body>
+
+<aside class="rail">
+  <div class="logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="white"><path d="M6 4l14 8-14 8z"/></svg>
+  </div>
+  <nav>
+    <button class="ricon active" id="navHome" title="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/></svg>
+    </button>
+    <button class="ricon" id="modeMovies" title="Movies">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 15h18M8 4v16M16 4v16"/></svg>
+    </button>
+    <button class="ricon" id="modeTv" title="TV Series">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 3l4 4 4-4"/></svg>
+    </button>
+    <button class="ricon" id="navDownloads" title="Downloads">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M6 11l6 6 6-6"/><path d="M4 21h16"/></svg>
+      <span class="bdg" id="dlBadge" hidden>0</span>
+    </button>
+    <button class="ricon" id="navLinks" title="Direct links">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>
+    </button>
+  </nav>
+  <div class="sp"></div>
+  <button class="ricon" id="navTop" title="Back to top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2.2 2.2M16.8 16.8L19 19M19 5l-2.2 2.2M7.2 16.8L5 19"/></svg>
+  </button>
+</aside>
+
+<div class="main">
+  <div class="topbar"><div class="wrap in">
+    <div class="viewtitle" id="viewTitle">Home</div>
+    <form class="topsearch" id="searchForm">
+      <input id="q" placeholder="Search or paste a title…" autocomplete="off">
+      <button class="primary" type="submit" title="Search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+      </button>
+    </form>
+  </div></div>
+
+  <main class="wrap">
+    <div id="homeView">
+      <section class="feat">
+        <img class="bg" src="https://image.tmdb.org/t/p/w1280/5KtmBSqFtHY3I9t8lgH27Mc0bqY.jpg" alt="" onerror="if(!this.dataset.f1){this.dataset.f1=1;this.src='https://archive.org/services/img/Night.Of.The.Living.Dead_1080p'}">
+        <div class="shade"></div>
+        <img class="poster" src="https://image.tmdb.org/t/p/w500/cnVAhFo8S8tVQL91RKmK53ZoXUD.jpg" alt="" onerror="if(!this.dataset.f1){this.dataset.f1=1;this.src='https://archive.org/services/img/Night.Of.The.Living.Dead_1080p'}">
+        <div class="ct">
+          <span class="tag">OPEN-LICENCE • MOVIE</span>
+          <h1>Night of the Living Dead</h1>
+          <div class="meta">1968 • Public Domain • HD MP4 • Archive.org</div>
+          <p>A small group of people trapped in a farmhouse must survive the night against a growing threat outside, in George A. Romero's influential horror classic — free to download from the Internet Archive.</p>
+          <div class="acts">
+            <button class="primary" id="featDownload">▶&nbsp; Download now</button>
+            <button id="featBrowse">Browse results</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="headrow">
+        <h2 id="railTitle">Popular movies right now</h2><div class="sp"></div>
+        <div class="scrollbtns"><button id="railLeft">‹</button> <button id="railRight">›</button></div>
+      </div>
+      <div class="railrow" id="trending"></div>
+
+      <section id="resultsSection" hidden>
+        <h2>Results</h2>
+        <p class="sub">Tick several titles to add them all at once. Check each item's licence on its archive.org page.</p>
+        <div class="grid" id="results"></div>
+        <div class="row" style="margin-top:16px">
+          <input type="checkbox" id="dummySel" hidden>
+          <button id="addSelected" class="primary">Add selected to queue</button>
+          <button id="selectAll">Select all</button><span class="sub" id="selCount" style="margin:0"></span>
+        </div>
+      </section>
+
+      <section id="seriesPanel" hidden>
+        <h2 id="seriesTitle">Series</h2>
+        <p class="sub" id="seriesSub"></p>
+        <div style="margin-bottom:16px"><button id="dlWholeSeries" class="primary">Download whole series — one click</button></div>
+        <div id="seasonsList"></div>
+      </section>
+    </div>
+
+    <div id="queueView" hidden>
+      <section>
+        <h2>Downloads</h2>
+        <p class="sub">Up to 3 downloads run at the same time. Files save to <code id="dirPath">downloads/</code>
+          <button class="small" id="openFolder" style="margin-left:8px">Open folder</button>
+          <button class="small" id="clearFinished" style="margin-left:6px">Clear finished</button></p>
+        <div id="summary" class="sub"></div>
+        <div id="jobs"><div class="empty">No downloads yet. Search from Home, or paste direct links below.</div></div>
+      </section>
+
+      <section id="linksSection">
+        <h2>Your own direct links</h2>
+        <p class="sub">Paste one http(s) link per line — files you own or that are openly licensed. Each line becomes a download above.</p>
+        <textarea id="links" placeholder="https://archive.org/download/…/movie.mp4&#10;https://example.org/my-file.zip"></textarea>
+        <div style="margin-top:10px"><button id="addLinks" class="primary">Add links to queue</button></div>
+      </section>
+    </div>
+  </main>
+
+  <footer><div class="wrap">
+    Runs locally on your PC. Movie downloads come from Internet Archive open-licence collections and links you paste yourself — please only download files you have the right to download, and support official releases.
+  </div></footer>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fmt = (n) => n == null ? '…' : n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1)+' KB' : n < 1073741824 ? (n/1048576).toFixed(1)+' MB' : (n/1073741824).toFixed(2)+' GB';
+let mode = 'movie';
+let homeActive = true;
+let currentResults = [];
+
+const RAIL = {
+  movie: [
+    ['Night.Of.The.Living.Dead_1080p','Night of the Living Dead','1968'],
+    ['BigBuckBunnyFULLHD60FPS','Big Buck Bunny','2008'],
+    ['sintel-open-movie-by-blender','Sintel','Blender open movie'],
+    ['Tears-of-Steel','Tears of Steel','2012'],
+    ['Nosferatu_most_complete_version_93_mins.','Nosferatu','1922'],
+    ['774-plan-9-from-outer-space','Plan 9 from Outer Space','1959'],
+    ['Charade_1953','Charade','1953'],
+    ['his_girl_friday','His Girl Friday','1940'],
+  ],
+  tv: [
+    ['flash-gordon_202205','Flash Gordon — Season 1','12 episodes','1936'],
+    ['flash-gordon-serial','Flash Gordon Serial','13 chapters','1936'],
+    ['farmer-and-belle-1950','Popeye The Sailor','1950 short','1950'],
+  ],
+};
+function renderRail() {
+  $('#railTitle').textContent = mode === 'tv' ? 'Popular series right now' : 'Popular movies right now';
+  $('#trending').innerHTML = RAIL[mode].map(([id, title, y, ym]) => `
+    <button class="railcard" data-title="${esc(title.split(' — ')[0])}">
+      <span class="pw"><img src="https://archive.org/services/img/${encodeURIComponent(id)}" data-rt="${esc(title.split(' — ')[0])}" data-ry="${esc(ym || (/^\d{4}$/.test(y) ? y : ''))}" data-rm="${mode}" alt="" loading="lazy" onerror="this.closest('.railcard').style.display='none'"></span>
+      <span class="t">${esc(title)}</span><span class="y">${esc(y)}</span>
+    </button>`).join('');
+  $('#trending').querySelectorAll('.railcard').forEach(c => c.onclick = () => { $('#q').value = c.dataset.title; doSearch(c.dataset.title); });
+  $('#trending').querySelectorAll('img[data-rt]').forEach(async (img) => {
+    try {
+      const hd = await (await fetch('/api/poster?type=' + img.dataset.rm + '&year=' + encodeURIComponent(img.dataset.ry) + '&title=' + encodeURIComponent(img.dataset.rt))).json();
+      if (hd.posterHD) img.src = hd.posterHD;
+    } catch {}
+  });
+}
+$('#railLeft').onclick = () => $('#trending').scrollBy({ left: -560, behavior: 'smooth' });
+$('#railRight').onclick = () => $('#trending').scrollBy({ left: 560, behavior: 'smooth' });
+
+function showView(v) {
+  $('#homeView').hidden = v !== 'home';
+  $('#queueView').hidden = v !== 'queue';
+  $('#viewTitle').textContent = v === 'queue' ? 'Downloads' : 'Home';
+  $('#navHome').classList.toggle('active', v === 'home' && homeActive);
+  $('#modeMovies').classList.toggle('active', v === 'home' && mode === 'movie' && !homeActive);
+  $('#modeTv').classList.toggle('active', v === 'home' && mode === 'tv');
+  $('#navDownloads').classList.toggle('active', v === 'queue');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function setMode(m) { mode = m; renderRail(); showView('home'); }
+$('#navHome').onclick = () => { homeActive = true; setMode('movie'); };
+$('#modeMovies').onclick = () => { homeActive = false; setMode('movie'); };
+$('#modeTv').onclick = () => { homeActive = false; setMode('tv'); };
+$('#navDownloads').onclick = () => showView('queue');
+$('#navLinks').onclick = () => { showView('queue'); setTimeout(() => $('#linksSection').scrollIntoView({ behavior: 'smooth' }), 60); };
+$('#navTop').onclick = () => { showView('home'); };
+renderRail();
+
+async function doSearch(q) {
+  q = (q || $('#q').value).trim(); if (!q) return;
+  showView('home');
+  $('#resultsSection').hidden = false;
+  $('#resultsSection').scrollIntoView({ block: 'start' });
+  $('#results').innerHTML = '<div class="empty">Searching archive.org…</div>';
+  try {
+    const r = await (await fetch('/api/search?type=' + mode + '&q=' + encodeURIComponent(q))).json();
+    currentResults = r.results || [];
+    renderResults();
+  } catch (e) { $('#results').innerHTML = '<div class="empty">Search failed: ' + esc(e.message) + '</div>'; }
+}
+function renderResults() {
+  const box = $('#results');
+  if (!currentResults.length) { box.innerHTML = '<div class="empty">No open-licence titles found for that search. Try another title.</div>'; return; }
+  box.innerHTML = currentResults.map((r, i) => `
+    <article class="card" style="animation-delay:${i * 45}ms">
+      <div class="pw"><img src="${esc(r.posterHD || r.poster)}" alt="" loading="lazy" onerror="if(!this.dataset.f1){this.dataset.f1=1;this.src='${esc(r.poster)}'}else{this.style.display='none'}"></div>
+      <div class="bd">
+        <h3 title="${esc(r.title)}">${esc(r.title)}</h3>
+        <div class="meta">${esc(r.year || '—')} • ${Number(r.downloads || 0).toLocaleString()} downloads<br>
+        ${r.license ? `<a href="${esc(r.license)}" target="_blank" rel="noopener">Open licence</a>` : 'Licence: see archive.org page'}</div>
+        <select data-q="${i}" class="quality"><option value="">Best MP4 (auto)</option></select>
+        <div class="row">
+          <label class="meta" style="margin:0"><input type="checkbox" class="sel" data-i="${i}"> select</label><div class="sp"></div>
+          ${mode === 'tv' ? `<button class="small" data-series="${i}">Seasons</button>` : ''}
+          <button class="small primary" data-add="${i}">Add</button>
+        </div>
+      </div>
+    </article>`).join('');
+  box.querySelectorAll('.sel').forEach(c => c.onchange = updateSelCount);
+  box.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addItems([+b.dataset.add]));
+  box.querySelectorAll('[data-series]').forEach(b => b.onclick = () => openSeries(currentResults[+b.dataset.series]));
+  box.querySelectorAll('.quality').forEach(sel => sel.onfocus = () => fillQualities(sel));
+}
+async function fillQualities(sel) {
+  if (sel.dataset.loaded) return; sel.dataset.loaded = '1';
+  const id = currentResults[+sel.dataset.q].id;
+  try {
+    const r = await (await fetch('/api/qualities/' + encodeURIComponent(id))).json();
+    for (const f of (r.files || [])) { const o = document.createElement('option'); o.value = f.name; o.textContent = f.label; sel.appendChild(o); }
+  } catch {}
+}
+function selectedItems() {
+  return [...document.querySelectorAll('.sel:checked')].map(c => {
+    const i = +c.dataset.i, sel = document.querySelector(`select[data-q="${i}"]`);
+    return { id: currentResults[i].id, file: sel && sel.value ? sel.value : '' };
+  });
+}
+function updateSelCount() { $('#selCount').textContent = document.querySelectorAll('.sel:checked').length + ' selected'; }
+async function addItems(indexes) {
+  const items = indexes.map(i => {
+    const sel = document.querySelector(`select[data-q="${i}"]`);
+    return { id: currentResults[i].id, file: sel && sel.value ? sel.value : '' };
+  });
+  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+  refreshJobs();
+}
+$('#searchForm').onsubmit = (e) => { e.preventDefault(); doSearch(); };
+$('#selectAll').onclick = () => { document.querySelectorAll('.sel').forEach(c => c.checked = true); updateSelCount(); };
+$('#addSelected').onclick = async () => {
+  const items = selectedItems(); if (!items.length) return;
+  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+  refreshJobs(); showView('queue');
+};
+$('#featDownload').onclick = async (e) => {
+  e.target.textContent = 'Adding…';
+  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [{ id: 'Night.Of.The.Living.Dead_1080p' }] }) });
+  e.target.textContent = '▶  Download now';
+  refreshJobs(); showView('queue');
+};
+$('#featBrowse').onclick = () => { $('#q').value = 'Night of the Living Dead'; doSearch('Night of the Living Dead'); };
+
+let currentSeriesId = null;
+async function openSeries(item) {
+  currentSeriesId = item.id;
+  const panel = $('#seriesPanel'); panel.hidden = false;
+  $('#seriesTitle').textContent = item.title;
+  $('#seriesSub').textContent = 'Loading episodes…';
+  $('#seasonsList').innerHTML = '';
+  panel.scrollIntoView({ block: 'start' });
+  try {
+    const d = await (await fetch('/api/series/' + encodeURIComponent(item.id) + '/seasons')).json();
+    if (d.err) throw new Error(d.err);
+    $('#seriesSub').textContent = `${d.totalEpisodes} episode file(s) in ${d.seasons.length} season(s) — one click downloads a full season, or the whole series.`;
+    $('#seasonsList').innerHTML = d.seasons.map(s => `
+      <div class="season">
+        <div class="row"><h3>Season ${s.season}</h3><span class="meta">${s.episodes.length} episodes</span><div class="sp"></div>
+        <button class="small primary" data-season="${s.season}">Download full season ${s.season} — one click</button></div>
+        <ul>${s.episodes.map(e => `<li>S${s.season}E${e.episode} — ${esc(e.fileName)} (${fmt(e.size)})</li>`).join('')}</ul>
+      </div>`).join('');
+    $('#seasonsList').querySelectorAll('[data-season]').forEach(b => b.onclick = () => downloadSeries('download-season', +b.dataset.season, b));
+  } catch (e) { $('#seriesSub').textContent = 'Could not load episodes: ' + e.message; }
+}
+async function downloadSeries(action, season, btn) {
+  if (!currentSeriesId) return;
+  const original = btn ? btn.textContent : null;
+  if (btn) btn.textContent = 'Adding…';
+  try {
+    const r = await (await fetch('/api/series/' + encodeURIComponent(currentSeriesId) + '/' + action, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(season ? { season } : {}),
+    })).json();
+    if (btn) btn.textContent = `Added ${r.count} episode(s) to queue`;
+    refreshJobs(); showView('queue');
+  } catch (e) { if (btn) btn.textContent = original; }
+}
+$('#dlWholeSeries').onclick = (e) => downloadSeries('download-all', null, e.target);
+
+$('#addLinks').onclick = async () => {
+  const urls = $('#links').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (!urls.length) return;
+  await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls }) });
+  $('#links').value = ''; refreshJobs();
+};
+$('#openFolder').onclick = () => fetch('/api/open-downloads', { method: 'POST' });
+$('#clearFinished').onclick = async () => { await fetch('/api/clear-finished', { method: 'POST' }); refreshJobs(); };
+
+async function act(id, action) { await fetch(`/api/jobs/${id}/${action}`, { method: 'POST' }); refreshJobs(); }
+async function refreshJobs() {
+  try {
+    const r = await (await fetch('/api/jobs')).json();
+    if (r.downloadDir && $('#dirPath')) $('#dirPath').textContent = r.downloadDir;
+    const jobs = r.jobs || [];
+    const counts = {};
+    for (const j of jobs) counts[j.status] = (counts[j.status] || 0) + 1;
+    const active = (counts.downloading || 0) + (counts.queued || 0);
+    const badge = $('#dlBadge');
+    badge.hidden = !active; badge.textContent = active;
+    $('#summary').textContent = jobs.length ? `${counts.downloading||0} downloading • ${counts.queued||0} queued • ${counts.paused||0} paused • ${counts.done||0} done` : '';
+    if (!jobs.length) { $('#jobs').innerHTML = '<div class="empty">No downloads yet. Search from Home, or paste direct links below.</div>'; return; }
+    $('#jobs').innerHTML = jobs.map(j => {
+      const pct = j.total ? Math.min(100, Math.round(j.received / j.total * 100)) : null;
+      const btns = [];
+      if (j.status === 'downloading') btns.push(`<button class="small" onclick="act(${j.id},'pause')">Pause</button>`);
+      if (j.status === 'paused') btns.push(`<button class="small primary" onclick="act(${j.id},'resume')">Resume</button>`);
+      if (['downloading','queued','paused'].includes(j.status)) btns.push(`<button class="small" onclick="act(${j.id},'cancel')">Cancel</button>`);
+      if (j.status === 'done') btns.push(`<a class="small" href="/files/${encodeURIComponent(j.fileName)}">Download file</a>`);
+      btns.push(`<button class="small" onclick="act(${j.id},'remove')">Remove</button>`);
+      return `<div class="job">
+        <div class="top"><span class="nm">${esc(j.fileName)}</span><span class="pill ${j.status}">${j.status}</span>
+        <span class="sp"></span>${btns.join(' ')}</div>
+        <div class="bar2"><div class="fill ${pct == null && j.status==='downloading' ? 'indet' : ''}" style="${pct != null ? 'width:'+pct+'%' : ''}"></div></div>
+        <div class="jmeta">${j.status==='done' ? 'Saved to downloads folder' : `${fmt(j.received)} / ${j.total ? fmt(j.total) : '…'}${pct != null ? ' ('+pct+'%)' : ''}${j.status==='downloading' && j.speed ? ' • ' + fmt(j.speed) + '/s' : ''}${j.error ? ' • ' + esc(j.error) : ''}`}</div>
+      </div>`;
+    }).join('');
+  } catch {}
+}
+refreshJobs(); setInterval(refreshJobs, 1000);
+</script>
+</body>
+</html>

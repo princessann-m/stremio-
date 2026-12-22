@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: stremio-batch-downloader
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: "node index.js"
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

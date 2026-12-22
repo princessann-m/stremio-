@@ -1,0 +1,391 @@
+'use strict';
+// Stremio Batch Downloader (legal sources only)
+// - Search free/open-licence movies on Internet Archive; download links are resolved
+//   through a Stremio-addon-style stream lookup (/api/streams -> [{url, name}]).
+// - Or queue direct http(s) links you paste (your own files / openly licensed files).
+// Downloads are saved to ./downloads next to this file. No torrent/debrid/pirate addons.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const PORT = process.env.PORT || 7123;
+const HOST = '127.0.0.1';
+const ROOT = __dirname;
+const DOWNLOAD_DIR = process.env.DOWNLOAD_DIR || path.join(ROOT, 'downloads');
+const CONCURRENCY = 3;
+fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+
+// ---------- helpers ----------
+const cleanName = (s) =>
+  String(s || 'download').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[.\s]+$/g, '').trim().slice(0, 180) || 'download';
+function nameFromUrl(u) {
+  try {
+    const seg = decodeURIComponent(new URL(u).pathname.split('/').filter(Boolean).pop() || '');
+    return cleanName(seg || 'download');
+  } catch { return 'download'; }
+}
+function uniqueFinalPath(name) {
+  let p = path.join(DOWNLOAD_DIR, name);
+  if (!fs.existsSync(p)) return p;
+  const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
+  for (let i = 1; ; i++) { p = path.join(DOWNLOAD_DIR, `${base} (${i})${ext}`); if (!fs.existsSync(p)) return p; }
+}
+const fmtBytes = (n) => (n == null ? '…' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB');
+
+// ---------- Internet Archive (open-licence movies), Stremio-addon-style stream lookup ----------
+const metaCache = new Map();
+async function archiveMetadata(id) {
+  if (!/^[A-Za-z0-9_.\-]+$/.test(id)) throw new Error('invalid identifier');
+  if (!metaCache.has(id)) {
+    const p = (async () => {
+      const r = await fetch(`https://archive.org/metadata/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) throw new Error('archive metadata HTTP ' + r.status);
+      return r.json();
+    })().catch((e) => { metaCache.delete(id); throw e; });
+    metaCache.set(id, p);
+  }
+  return metaCache.get(id);
+}
+function mp4Files(meta) {
+  return (meta.files || [])
+    .filter((f) => /\.mp4$/i.test(f.name) && !/thumbnail/i.test(f.format || ''))
+    .map((f) => ({ name: f.name, format: f.format || '', size: parseInt(f.size || '0', 10) || 0 }))
+    .sort((a, b) => b.size - a.size);
+}
+// Series packs: collapse quality/.ia duplicates, keep one file per episode.
+function dedupeEpisodes(files) {
+  const byKey = new Map();
+  for (const f of files) {
+    const key = f.name.toLowerCase()
+      .replace(/\.ia\.mp4$/, '.mp4')
+      .replace(/_(512kb|256kb|128kb|64kb)\.mp4$/, '.mp4')
+      .replace(/\.(360p|480p|576p|720p|1080p|2160p)\.mp4$/, '.mp4');
+    const prev = byKey.get(key);
+    if (!prev || (!/\.ia\.mp4$/i.test(f.name) && /\.ia\.mp4$/i.test(prev.name)) || (!/\.ia\.mp4$/i.test(f.name) && !/\.ia\.mp4$/i.test(prev.name) && f.size > prev.size)) byKey.set(key, f);
+  }
+  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+function parseEpisode(name, index) {
+  const base = path.basename(name);
+  let m = /s(\d{1,2})\D{0,3}e(\d{1,3})/i.exec(base);
+  if (m) return { season: +m[1], episode: +m[2] };
+  m = /season\D{0,2}(\d+)\D{0,8}ep(?:isode)?\D{0,2}(\d+)/i.exec(base);
+  if (m) return { season: +m[1], episode: +m[2] };
+  m = /\bch(?:apter)?\D{0,2}(\d{1,3})\b/i.exec(base);
+  if (m) return { season: 1, episode: +m[1] };
+  m = /\bep(?:isode)?\D{0,2}(\d{1,3})\b/i.exec(base);
+  if (m) return { season: 1, episode: +m[1] };
+  return { season: 1, episode: index + 1 };
+}
+const epUrl = (id, name) =>
+  `https://archive.org/download/${encodeURIComponent(id)}/${name.split('/').map(encodeURIComponent).join('/')}`;
+async function getSeasons(id) {
+  const meta = await archiveMetadata(id);
+  const files = dedupeEpisodes(mp4Files(meta));
+  const bySeason = new Map();
+  files.forEach((f, i) => {
+    const { season, episode } = parseEpisode(f.name, i);
+    if (!bySeason.has(season)) bySeason.set(season, []);
+    bySeason.get(season).push({ name: f.name, fileName: path.basename(f.name), size: f.size, format: f.format, episode });
+  });
+  const seasons = [...bySeason.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([season, episodes]) => ({ season, episodes: episodes.sort((a, b) => a.episode - b.episode) }));
+  return { id, title: (meta.metadata && meta.metadata.title) || id, totalEpisodes: files.length, seasons };
+}
+async function streamsFor(id, fileName) {
+  const files = mp4Files(await archiveMetadata(id));
+  if (!files.length) throw new Error('no MP4 file for this title');
+  const f = fileName && files.find((x) => x.name === fileName) ? files.find((x) => x.name === fileName) : files[0];
+  return [{ url: epUrl(id, f.name), name: f.name, quality: f.format || 'MP4', size: f.size }];
+}
+// Hi-res poster/backdrop enrichment via TMDB (through the Ghostflix domain proxy,
+// same proxy the Ghostflix Stremio addon uses). Archive.org thumbs are only ~180px.
+const TMDB_BASES = ['https://ghostflix.cx', 'https://ghostflix.st'];
+async function fetchTmdb(path) {
+  let lastErr;
+  for (const base of TMDB_BASES) {
+    try {
+      const r = await fetch(base + path, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('TMDB proxy HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+const tmdbCache = new Map();
+async function tmdbImages(title, year, isTv) {
+  const key = `${isTv ? 'tv' : 'movie'}:${title}|${year || ''}`.toLowerCase();
+  if (tmdbCache.has(key)) return tmdbCache.get(key);
+  let out = null;
+  try {
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const cleanQ = (s) => String(s || '').replace(/\(\d{4}\)/g, ' ').replace(/\b(?:19|20)\d{2}\b/g, ' ').replace(/\b(1080p|720p|480p|360p|2160p|4k|uhd|hd|full hd|full movie|hq)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    const cleaned = cleanQ(title);
+    const wanted = norm(cleaned || title);
+    const iaYear = parseInt(year, 10) || null;
+    let pool = [];
+    for (const q of [...new Set([title, cleaned].filter(Boolean))]) {
+      try {
+        const data = await fetchTmdb('/api/tmdb/search/multi?api_key=&language=en-US&query=' + encodeURIComponent(q) + '&include_adult=false&page=1');
+        pool.push(...(data.results || []).slice(0, 10));
+      } catch {}
+      if (pool.some((d) => norm(d.title || d.name) === wanted)) break;
+    }
+    pool = [...new Map(pool.map((d) => [d.id, d])).values()];
+    let best = null, bestScore = -1e9;
+    for (const d of pool) {
+      if (!d.poster_path) continue;
+      const t = norm(d.title || d.name);
+      let score = t === wanted ? 100 : (t.length >= 4 && wanted.startsWith(t) ? 90 : (t && wanted.includes(t) ? 40 : 0));
+      const y = parseInt((d.release_date || d.first_air_date || '').slice(0, 4), 10) || null;
+      if (iaYear && y) score += y === iaYear ? 50 : Math.abs(y - iaYear) === 1 ? 20 : -80;
+      if ((isTv && d.media_type === 'tv') || (!isTv && d.media_type === 'movie')) score += 10;
+      if (score > bestScore) { bestScore = score; best = d; }
+    }
+    if (best && bestScore >= 100) {
+      out = {
+        posterHD: `https://image.tmdb.org/t/p/w500${best.poster_path}`,
+        backdrop: best.backdrop_path ? `https://image.tmdb.org/t/p/w1280${best.backdrop_path}` : null,
+      };
+    }
+  } catch { out = null; }
+  tmdbCache.set(key, out);
+  return out;
+}
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  async function worker() { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+async function searchArchive(q, isTv = false) {
+  const query = `(title:(${q})) AND mediatype:(${isTv ? 'movies OR tv' : 'movies'}) AND collection:(opensource_movies OR feature_films OR prelinger_library)`;
+  const params = new URLSearchParams({ q: query, rows: isTv ? '30' : '18', page: '1', output: 'json' });
+  if (!isTv) params.append('sort[]', 'downloads desc'); // TV: keep relevance order so season packs surface
+  for (const f of ['identifier', 'title', 'year', 'licenseurl', 'downloads']) params.append('fl[]', f);
+  const r = await fetch('https://archive.org/advancedsearch.php?' + params, { signal: AbortSignal.timeout(25000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!r.ok) throw new Error('archive search HTTP ' + r.status);
+  const j = await r.json();
+  const results = ((j.response && j.response.docs) || []).map((d) => ({
+    id: d.identifier, title: d.title || d.identifier, year: d.year || '',
+    license: d.licenseurl || '', downloads: d.downloads || 0,
+    poster: `https://archive.org/services/img/${d.identifier}`,
+    posterHD: null, backdrop: null,
+  }));
+  return mapLimit(results, 5, async (r) => {
+    const hd = await tmdbImages(r.title, r.year, isTv);
+    if (hd) { r.posterHD = hd.posterHD; r.backdrop = hd.backdrop; }
+    return r;
+  });
+}
+
+// ---------- download queue ----------
+const jobs = new Map();       // id -> job
+const running = new Map();    // id -> AbortController
+let seq = 0;
+function publicJob(j) {
+  const { controller, ...rest } = j;
+  return rest;
+}
+function schedule() {
+  let active = [...jobs.values()].filter((j) => j.status === 'downloading').length;
+  for (const j of jobs.values()) {
+    if (active >= CONCURRENCY) break;
+    if (j.status === 'queued') { active++; runJob(j); }
+  }
+}
+async function runJob(job) {
+  job.status = 'downloading';
+  const partPath = path.join(DOWNLOAD_DIR, job.fileName + '.part');
+  let received = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+  const controller = new AbortController();
+  running.set(job.id, controller);
+  job.controller = controller;
+  let ws = null;
+  try {
+    const headers = received > 0 ? { Range: `bytes=${received}-` } : {};
+    const res = await fetch(job.url, { headers, signal: controller.signal, redirect: 'follow' });
+    if (res.status === 206 && received > 0) {
+      const m = /bytes \d+-\d+\/(\d+)/.exec(res.headers.get('content-range') || '');
+      if (m) job.total = parseInt(m[1], 10);
+    } else if (res.ok) {
+      received = 0; // fresh download (range ignored)
+      job.total = parseInt(res.headers.get('content-length') || '0', 10) || null;
+    } else throw new Error('HTTP ' + res.status);
+    ws = fs.createWriteStream(partPath, { flags: received > 0 ? 'a' : 'w' });
+    job.received = received;
+    let lastT = Date.now(), lastB = received;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      ws.write(value);
+      job.received += value.length;
+      const now = Date.now();
+      if (now - lastT >= 500) { job.speed = Math.round(((job.received - lastB) / (now - lastT)) * 1000); lastT = now; lastB = job.received; }
+    }
+    await new Promise((res2, rej) => { ws.end(); ws.on('finish', res2); ws.on('error', rej); });
+    const finalPath = uniqueFinalPath(job.fileName);
+    fs.renameSync(partPath, finalPath);
+    job.fileName = path.basename(finalPath);
+    job.status = 'done'; job.speed = 0;
+  } catch (e) {
+    job.speed = 0;
+    if (ws) {
+      try { ws.destroy(); } catch {}
+      await new Promise((r) => { if (ws.closed) return r(); ws.on('close', r); setTimeout(r, 1500); });
+    }
+    if (job.status === 'cancelled') {
+      try { fs.unlinkSync(partPath); } catch {}
+    } else if (job.status === 'paused' || controller.signal.aborted) {
+      job.status = 'paused'; job.received = fs.existsSync(partPath) ? fs.statSync(partPath).size : job.received;
+    } else {
+      job.status = 'error'; job.error = String(e && e.message || e);
+    }
+  } finally {
+    running.delete(job.id);
+    schedule();
+  }
+}
+function addJob(url, fileName) {
+  const job = {
+    id: String(++seq), url, fileName: cleanName(fileName || nameFromUrl(url)),
+    status: 'queued', received: 0, total: null, speed: 0, createdAt: Date.now(),
+  };
+  jobs.set(job.id, job);
+  schedule();
+  return job;
+}
+
+// ---------- HTTP server ----------
+function sendJson(res, obj, code = 200) {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+  res.end(JSON.stringify(obj));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c) => { data += c; if (data.length > 1e6) reject(new Error('body too large')); });
+    req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
+    req.on('error', reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const p = url.pathname;
+
+    if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+      const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'));
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(html);
+    }
+    if (req.method === 'GET' && p === '/health') return sendJson(res, { ok: true });
+    if (req.method === 'GET' && p === '/api/search') {
+      const q = (url.searchParams.get('q') || '').trim();
+      if (!q) return sendJson(res, { results: [] });
+      return sendJson(res, { results: await searchArchive(q, url.searchParams.get('type') === 'tv') });
+    }
+    if (req.method === 'GET' && p === '/api/poster') {
+      const hd = await tmdbImages((url.searchParams.get('title') || '').trim(), url.searchParams.get('year') || '', url.searchParams.get('type') === 'tv');
+      return sendJson(res, hd || {});
+    }
+    const qm = p.match(/^\/api\/qualities\/([\w.\-]+)$/);
+    if (req.method === 'GET' && qm) {
+      const files = mp4Files(await archiveMetadata(qm[1]));
+      return sendJson(res, { files: files.map((f) => ({ name: f.name, label: `${f.format || 'MP4'} • ${fmtBytes(f.size)}` })) });
+    }
+    const sm = p.match(/^\/api\/streams\/([\w.\-]+)$/);
+    if (req.method === 'GET' && sm) { // Stremio-addon-style: {streams:[{url,name,...}]}
+      return sendJson(res, { streams: await streamsFor(sm[1], url.searchParams.get('file') || '') });
+    }
+    const srm = p.match(/^\/api\/series\/([\w.\-]+)\/(seasons|download-season|download-all)$/);
+    if (srm && req.method === 'GET' && srm[2] === 'seasons') {
+      return sendJson(res, await getSeasons(srm[1]));
+    }
+    if (srm && req.method === 'POST' && (srm[2] === 'download-season' || srm[2] === 'download-all')) {
+      const b = await readBody(req).catch(() => ({}));
+      const data = await getSeasons(srm[1]);
+      const eps = [];
+      for (const s of data.seasons) {
+        if (srm[2] === 'download-season' && s.season !== Number(b.season)) continue;
+        for (const e of s.episodes) eps.push(e);
+      }
+      const cap = srm[2] === 'download-all' ? 200 : 100;
+      const added = eps.slice(0, cap).map((e) => addJob(epUrl(srm[1], e.name), e.fileName));
+      return sendJson(res, { added: added.map(publicJob), count: added.length, skipped: eps.length - added.length });
+    }
+    const fm = p.match(/^\/files\/(.+)$/);
+    if (req.method === 'GET' && fm) {
+      let name;
+      try { name = decodeURIComponent(fm[1]); } catch { return sendJson(res, { err: 'bad name' }, 404); }
+      if (name.includes('/') || name.includes('\\') || name.includes('..')) return sendJson(res, { err: 'not found' }, 404);
+      const fp = path.join(DOWNLOAD_DIR, name);
+      if (!fs.existsSync(fp) || !fs.statSync(fp).isFile()) return sendJson(res, { err: 'not found' }, 404);
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': fs.statSync(fp).size,
+        'Content-Disposition': `attachment; filename="${name.replace(/"/g, '')}"`,
+      });
+      fs.createReadStream(fp).pipe(res);
+      return;
+    }
+    if (req.method === 'GET' && p === '/api/jobs') return sendJson(res, { jobs: [...jobs.values()].map(publicJob), downloadDir: DOWNLOAD_DIR });
+    if (req.method === 'POST' && p === '/api/jobs') {
+      const b = await readBody(req);
+      const urls = Array.isArray(b.urls) ? b.urls : (b.url ? [b.url] : []);
+      const added = [];
+      for (const u of urls) {
+        if (typeof u !== 'string' || !/^https?:\/\//i.test(u)) continue;
+        added.push(addJob(u.trim(), b.fileName && urls.length === 1 ? b.fileName : undefined));
+      }
+      return sendJson(res, { added: added.map(publicJob) });
+    }
+    if (req.method === 'POST' && p === '/api/jobs/from-search') {
+      const b = await readBody(req);
+      const items = Array.isArray(b.items) ? b.items : [];
+      const added = [];
+      for (const it of items.slice(0, 50)) {
+        const [s] = await streamsFor(it.id, it.file || '');
+        added.push(addJob(s.url, s.name));
+      }
+      return sendJson(res, { added: added.map(publicJob) });
+    }
+    const jm = p.match(/^\/api\/jobs\/(\d+)\/(pause|resume|cancel|remove)$/);
+    if (req.method === 'POST' && jm) {
+      const job = jobs.get(jm[1]);
+      if (!job) return sendJson(res, { err: 'not found' }, 404);
+      const act = jm[2];
+      if (act === 'pause' && job.status === 'downloading') { job.status = 'paused'; running.get(job.id)?.abort(); }
+      else if (act === 'resume' && job.status === 'paused') { job.status = 'queued'; schedule(); }
+      else if (act === 'cancel' && (job.status === 'downloading' || job.status === 'queued' || job.status === 'paused')) {
+        job.status = 'cancelled'; running.get(job.id)?.abort();
+        if (job.status !== 'downloading') { try { fs.unlinkSync(path.join(DOWNLOAD_DIR, job.fileName + '.part')); } catch {} }
+      } else if (act === 'remove') {
+        job.status = 'cancelled'; running.get(job.id)?.abort();
+        for (const f of [job.fileName, job.fileName + '.part']) { try { fs.unlinkSync(path.join(DOWNLOAD_DIR, f)); } catch {} }
+        jobs.delete(job.id);
+      }
+      return sendJson(res, { job: job.id === jm[1] && jobs.has(job.id) ? publicJob(job) : null });
+    }
+    if (req.method === 'POST' && p === '/api/clear-finished') {
+      for (const j of [...jobs.values()]) if (j.status === 'done' || j.status === 'cancelled' || j.status === 'error') jobs.delete(j.id);
+      return sendJson(res, { ok: true });
+    }
+    if (req.method === 'POST' && p === '/api/open-downloads') {
+      if (process.platform === 'win32') spawn('explorer.exe', [DOWNLOAD_DIR], { detached: true }).unref();
+      return sendJson(res, { ok: true, downloadDir: DOWNLOAD_DIR });
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"err":"not found"}');
+  } catch (e) {
+    sendJson(res, { err: String(e && e.message || e) }, 500);
+  }
+});
+
+server.listen(PORT, () =>
+  console.log(`Stremio Batch Downloader on http://localhost:${PORT}/ and http://127.0.0.1:${PORT}/  downloads -> ${DOWNLOAD_DIR}`));

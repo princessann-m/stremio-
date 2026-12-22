@@ -1,0 +1,13 @@
+{
+  "name": "stremio-batch-downloader",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Batch download movies for offline viewing: search free/open-licence Internet Archive movies (Stremio-addon-style stream lookup), add many at once, or queue your own direct links.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
