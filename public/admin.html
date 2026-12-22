@@ -69,7 +69,7 @@ async function renderList() {
   $('#list').innerHTML = list.length ? list.map(a => `
     <div class="addon">
       <div class="row"><span class="nm">${esc(a.name)}</span><div class="sp"></div>
-      <button class="small" data-remove="${esc(a.manifestUrl)}">Remove</button></div>
+      ${a.builtin ? '<span class="hint">Built-in</span>' : `<button class="small" data-remove="${esc(a.manifestUrl)}">Remove</button>`}</div>
       <div class="url">${esc(a.manifestUrl)}</div>
       <div class="hint" style="margin-top:5px">Catalogs: ${esc(a.catalogs.map(c => c.name).join(' • '))}</div>
     </div>`).join('') : '<p class="hint">No addons added yet.</p>';

@@ -226,8 +226,10 @@
             <p>Full movies and complete seasons in open-licence collections, resolved Stremio-addon-style and downloaded in HD MP4.</p></div>
           <div class="srcard"><div class="row"><h3>TMDB artwork</h3><span class="pill done">Active</span></div>
             <p>HD posters (w500) and backdrops (w1280) matched by title and year, with archive.org thumbnails as fallback.</p></div>
-          <div class="srcard"><div class="row"><h3>Cinemeta</h3><span class="pill downloading">Metadata</span></div>
-            <p>Stremio's official catalog/metadata addon. <a href="https://v3-cinemeta.strem.io/manifest.json" target="_blank" rel="noopener">Open manifest ↗</a></p></div>
+          <div class="srcard"><div class="row"><h3>Cinemeta</h3><span class="pill done">Active • preloaded</span></div>
+            <p>Stremio's official catalog/metadata addon — its Popular rails are on the landing page. <a href="https://v3-cinemeta.strem.io/manifest.json" target="_blank" rel="noopener">Open manifest ↗</a></p></div>
+          <div class="srcard"><div class="row"><h3>Public Domain Movies</h3><span class="pill done">Active • preloaded</span></div>
+            <p>Official Stremio addon of free public-domain films — its catalog is a landing rail here, and titles download via the built-in pipeline.</p></div>
           <div class="srcard"><div class="row"><h3>Your direct links</h3><span class="pill done">Active</span></div>
             <p>Paste any http(s) links you own or that are openly licensed, in bulk. <button class="small" id="srcDirectBtn" style="margin-left:6px">Open queue</button></p></div>
         </div>
@@ -331,7 +333,7 @@ async function loadAddonRails() {
     for (const rail of (r.rails || [])) {
       const rm = rail.type === 'series' ? 'tv' : 'movie';
       const head = document.createElement('div'); head.className = 'headrow';
-      head.innerHTML = `<h2>${esc(rail.addon)} — ${esc(rail.catalog)}</h2><div class="sp"></div><div class="scrollbtns"><button data-dir="-1">‹</button> <button data-dir="1">›</button></div>`;
+      head.innerHTML = `<h2>${esc(rail.addon)} — ${esc(rail.catalog)}${rail.type === 'series' ? ' • Series' : ''}</h2><div class="sp"></div><div class="scrollbtns"><button data-dir="-1">‹</button> <button data-dir="1">›</button></div>`;
       const row = document.createElement('div'); row.className = 'railrow';
       row.innerHTML = rail.items.map(m => `
         <button class="railcard" data-title="${esc(m.name)}" data-rm="${rm}">

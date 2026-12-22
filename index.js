@@ -63,6 +63,40 @@ async function fetchAddonJson(base, suffix) {
   return JSON.parse(text);
 }
 const railCache = new Map();
+
+// Official Stremio addons preloaded as landing sources (manifest URLs from
+// Stremio/stremio-official-addons). Catalogs only — downloads stay on the
+// built-in legal Internet Archive pipeline.
+const DEFAULT_SOURCES = [
+  { manifestUrl: 'https://v3-cinemeta.strem.io/manifest.json' },
+  { manifestUrl: 'https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json' },
+];
+let defaultAddonsPromise = null;
+async function getDefaultAddons() {
+  if (!defaultAddonsPromise) {
+    defaultAddonsPromise = (async () => {
+      const out = [];
+      for (const { manifestUrl } of DEFAULT_SOURCES) {
+        try {
+          const base = transportBase(manifestUrl);
+          const manifest = await fetchAddonJson(base, '/manifest.json');
+          if (manifest && Array.isArray(manifest.catalogs) && manifest.catalogs.length) {
+            out.push({
+              id: manifest.id || base, name: manifest.name || base, manifestUrl, base, builtin: true,
+              catalogs: manifest.catalogs.slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
+            });
+          }
+        } catch {}
+      }
+      return out;
+    })().catch(() => { defaultAddonsPromise = null; return []; });
+  }
+  return defaultAddonsPromise;
+}
+async function allAddons() {
+  const defaults = await getDefaultAddons();
+  return [...customAddons, ...defaults.filter((d) => !customAddons.some((c) => c.base === d.base))];
+}
 fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
 
 // ---------- helpers ----------
@@ -370,7 +404,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/admin/session') return sendJson(res, { authed: adminAuthed(req) });
     if (p.startsWith('/api/admin/addons')) {
       if (!adminAuthed(req)) return sendJson(res, { err: 'owner login required' }, 401);
-      if (req.method === 'GET') return sendJson(res, { addons: customAddons });
+      if (req.method === 'GET') return sendJson(res, { addons: await allAddons() });
       if (req.method === 'POST' && p === '/api/admin/addons') {
         const b = await readBody(req).catch(() => ({}));
         const manifestUrl = String(b.manifestUrl || '').trim();
@@ -402,7 +436,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && p === '/api/addon-rails') {
       const rails = [];
-      for (const addon of customAddons) {
+      for (const addon of await allAddons()) {
         for (const cat of addon.catalogs.slice(0, 3)) {
           const ckey = addon.base + '|' + cat.type + '|' + cat.id;
           let items = null;
