@@ -1,4 +1,4 @@
-'use strict';
+use strict';
 // Stremio Batch Downloader (legal sources only)
 // - Search free/open-licence movies on Internet Archive; download links are resolved
 //   through a Stremio-addon-style stream lookup (/api/streams -> [{url, name}]).
@@ -88,6 +88,9 @@ const railCache = new Map();
 // Official Stremio addons preloaded as landing sources (manifest URLs from
 // Stremio/stremio-official-addons). Catalogs only — downloads stay on the
 // built-in legal Internet Archive pipeline.
+// Official Stremio addons preloaded as landing sources (manifest URLs from
+// Stremio/stremio-official-addons). Catalogs only - downloads stay on the
+// built-in legal Internet Archive pipeline.
 const OFFICIAL_SOURCES = [
   { manifestUrl: 'https://v3-cinemeta.strem.io/manifest.json' },
   { manifestUrl: 'https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json' },
@@ -95,34 +98,115 @@ const OFFICIAL_SOURCES = [
   { manifestUrl: 'https://watchhub.strem.io/manifest.json' },
   { manifestUrl: 'https://opensubtitles-v3.strem.io/manifest.json' },
 ];
+
+// Main community addons (featured). Preloaded as catalog sources so their rails
+// can appear on the landing page. Actual file downloads remain on the built-in
+// legal Internet Archive / direct-link pipeline.
+const MAIN_ADDON_SOURCES = [
+  { manifestUrl: 'https://torrentio.strem.fun/manifest.json', name: 'Torrentio' },
+  { manifestUrl: 'https://comet.elfhosted.com/manifest.json', name: 'Comet' },
+  { manifestUrl: 'https://mediafusion.elfhosted.com/manifest.json', name: 'MediaFusion' },
+  { manifestUrl: 'https://jackettio.elfhosted.com/manifest.json', name: 'Jackettio' },
+  { manifestUrl: 'https://thepiratebay-plus.strem.fun/manifest.json', name: 'ThePirateBay+' },
+  { manifestUrl: 'https://stremthru.13377001.xyz/stremio/torz/manifest.json', name: 'StremThru Torz' },
+  { manifestUrl: 'https://debridio.com/manifest.json', name: 'Debridio' },
+  { manifestUrl: 'https://animesub.info/manifest.json', name: 'AnimeSub+' },
+];
+
+// Curated addon directory shown in the Add-ons page (A-Z). Manifest URLs are
+// included where publicly known; users/owner can also install any manifest URL.
+const ADDON_DIRECTORY = [
+  // Official
+  { name: 'Cinemata', category: 'Official', type: 'Catalog & Metadata', description: 'The default catalog and metadata provider for movies and TV series.', manifestUrl: 'https://v3-cinemeta.strem.io/manifest.json', official: true },
+  { name: 'Local Files', category: 'Official', type: 'Utility', description: 'Scans and plays video files stored directly on your device (Stremio app).', manifestUrl: '', official: true },
+  { name: 'OpenSubtitles', category: 'Official', type: 'Subtitles', description: 'Fetches community-uploaded subtitles in multiple languages.', manifestUrl: 'https://opensubtitles-v3.strem.io/manifest.json', official: true },
+  { name: 'Public Domain Movies', category: 'Official', type: 'Catalog', description: 'Free, legal streams of classic films in the public domain.', manifestUrl: 'https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json', official: true },
+  { name: 'Twitch', category: 'Official', type: 'Live TV', description: 'Browse and watch live streams from Twitch channels.', manifestUrl: 'https://v3-channels.strem.io/manifest.json', official: true },
+  { name: 'WatchHub', category: 'Official', type: 'Discovery', description: 'Links titles to official paid streaming platforms where they are available.', manifestUrl: 'https://watchhub.strem.io/manifest.json', official: true },
+  { name: 'YouTube', category: 'Official', type: 'Catalog', description: 'Integrates YouTube channels and videos into your Stremio feed.', manifestUrl: 'https://yts2.stremio.net/manifest.json', official: true },
+  // Main (featured)
+  { name: 'Torrentio', category: 'Main', type: 'Streams', description: 'Widely used torrent/debrid scraper for movies, shows, and anime.', manifestUrl: 'https://torrentio.strem.fun/manifest.json', featured: true },
+  { name: 'Comet', category: 'Main', type: 'Streams', description: 'High-speed torrent and debrid search add-on.', manifestUrl: 'https://comet.elfhosted.com/manifest.json', featured: true },
+  { name: 'MediaFusion', category: 'Main', type: 'Streams', description: 'Universal torrent, debrid, and live sports streaming add-on.', manifestUrl: 'https://mediafusion.elfhosted.com/manifest.json', featured: true },
+  { name: 'Jackettio', category: 'Main', type: 'Streams', description: 'Connects Jackett indexers with debrid services for torrent streams.', manifestUrl: 'https://jackettio.elfhosted.com/manifest.json', featured: true },
+  { name: 'ThePirateBay+', category: 'Main', type: 'Streams', description: 'Searches The Pirate Bay for peer-to-peer torrent streams.', manifestUrl: 'https://thepiratebay-plus.strem.fun/manifest.json', featured: true },
+  { name: 'StremThru Torz', category: 'Main', type: 'Streams', description: 'Torrent and debrid resolver add-on.', manifestUrl: 'https://stremthru.13377001.xyz/stremio/torz/manifest.json', featured: true },
+  { name: 'Debridio', category: 'Main', type: 'Streams', description: 'Debrid-focused streaming add-on.', manifestUrl: 'https://debridio.com/manifest.json', featured: true },
+  { name: 'AnimeSub+', category: 'Main', type: 'Anime', description: 'Configurable anime stream and subtitle add-on supporting torrents and debrid.', manifestUrl: 'https://animesub.info/manifest.json', featured: true },
+  // Community (A-Z)
+  { name: '101Catalogs', category: 'Community', type: 'Catalog', description: 'Adds custom curated movie and show lists.', manifestUrl: '' },
+  { name: 'AIOMetadata', category: 'Community', type: 'Metadata', description: 'Combines multiple metadata sources for richer show details.', manifestUrl: 'https://aiometadata.elfhosted.com/manifest.json' },
+  { name: 'AIOStreams', category: 'Community', type: 'Streams', description: 'Bundles multiple stream add-ons, debrid services, and Usenet into a single filtered list.', manifestUrl: 'https://aiostreams.elfhosted.com/manifest.json' },
+  { name: 'Anime Kitsu', category: 'Community', type: 'Anime', description: 'Provides an anime-focused catalog and episode tracking.', manifestUrl: 'https://anime-kitsu.strem.fun/manifest.json' },
+  { name: 'Auto-Subs', category: 'Community', type: 'Subtitles', description: 'Uses AI to translate subtitles into over 30 languages.', manifestUrl: '' },
+  { name: 'Cyberflix / Streaming Catalogs', category: 'Community', type: 'Catalog', description: 'Displays trending rows organized by major platforms like Netflix, Disney+, and HBO Max.', manifestUrl: 'https://cyberflix.elfhosted.com/manifest.json' },
+  { name: 'FayaTV', category: 'Community', type: 'Live TV', description: 'Offers live sports and international IPTV channels.', manifestUrl: '' },
+  { name: 'Flix-Streams', category: 'Community', type: 'Streams', description: 'Combines movies, series, anime, live TV, and built-in subtitles.', manifestUrl: '' },
+  { name: 'HdHub', category: 'Community', type: 'Streams', description: 'Streams movies and series from HdHub sources.', manifestUrl: '' },
+  { name: 'IntroHater', category: 'Community', type: 'Utility', description: 'Adds a skip-intro feature across supported Stremio clients.', manifestUrl: '' },
+  { name: 'Meteor', category: 'Community', type: 'Streams', description: 'Franchise-aware torrent matching add-on.', manifestUrl: '' },
+  { name: 'OpenSubtitles v3 / PRO', category: 'Community', type: 'Subtitles', description: 'Updated third-party versions of OpenSubtitles for better subtitle matching.', manifestUrl: 'https://opensubtitles-v3.strem.io/manifest.json' },
+  { name: 'Peerflix', category: 'Community', type: 'Streams', description: 'Focuses on English and Spanish movie and TV streams.', manifestUrl: '' },
+  { name: 'PenguPlay', category: 'Community', type: 'Streams', description: 'Configurable HTTP stream add-on with quality filters.', manifestUrl: '' },
+  { name: 'Pluto TV', category: 'Community', type: 'Live TV', description: 'Brings free ad-supported live TV channels into Stremio.', manifestUrl: '' },
+  { name: 'TMDB (The Movie Database)', category: 'Community', type: 'Catalog & Metadata', description: 'Alternative metadata and discovery catalog for newer releases.', manifestUrl: 'https://tmdb.elfhosted.com/manifest.json' },
+  { name: 'TorrentClaw', category: 'Community', type: 'Streams', description: 'Combines streams, TMDB metadata, subtitles, and anime IDs in one add-on.', manifestUrl: '' },
+  { name: 'Trakt TV', category: 'Community', type: 'Utility', description: 'Syncs your watch history, ratings, and personal lists across devices.', manifestUrl: 'https://trakt.dexter21767.com/manifest.json' },
+  { name: 'USA TV', category: 'Community', type: 'Live TV', description: 'Provides live US television channels.', manifestUrl: '' },
+].sort((a, b) => {
+  const rank = (x) => x.category === 'Main' ? 0 : x.category === 'Official' ? 1 : 2;
+  return rank(a) - rank(b) || a.name.localeCompare(b.name);
+});
 let officialAddonsPromise = null;
+async function resolveAddonSource(src, tag) {
+  const manifestUrl = src.manifestUrl;
+  const base = transportBase(manifestUrl);
+  const manifest = await fetchAddonJson(base, '/manifest.json');
+  if (!manifest || !(manifest.id || manifest.name)) throw new Error('invalid manifest');
+  return {
+    id: manifest.id || base,
+    name: src.name || manifest.name || base,
+    description: manifest.description || '',
+    manifestUrl, base,
+    types: manifest.types || [],
+    catalogs: (manifest.catalogs || []).slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
+    tag,
+  };
+}
+
 async function getOfficialAddons() {
   if (!officialAddonsPromise) {
     officialAddonsPromise = (async () => {
       const out = [];
-      for (const { manifestUrl } of OFFICIAL_SOURCES) {
-        try {
-          const base = transportBase(manifestUrl);
-          const manifest = await fetchAddonJson(base, '/manifest.json');
-          if (manifest && (manifest.id || manifest.name)) {
-            out.push({
-              id: manifest.id || base, name: manifest.name || base, description: manifest.description || '',
-              manifestUrl, base, types: manifest.types || [],
-              catalogs: (manifest.catalogs || []).slice(0, 5).map((c) => ({ type: c.type, id: c.id, name: c.name || c.id })),
-            });
-          }
-        } catch {}
+      for (const src of OFFICIAL_SOURCES) {
+        try { out.push(await resolveAddonSource(src, 'official')); } catch {}
       }
       return out;
     })().catch(() => { officialAddonsPromise = null; return []; });
   }
   return officialAddonsPromise;
 }
+
+let mainAddonsPromise = null;
+async function getMainAddons() {
+  if (!mainAddonsPromise) {
+    mainAddonsPromise = (async () => {
+      const out = [];
+      for (const src of MAIN_ADDON_SOURCES) {
+        try { out.push(await resolveAddonSource(src, 'main')); } catch {}
+      }
+      return out;
+    })().catch(() => { mainAddonsPromise = null; return []; });
+  }
+  return mainAddonsPromise;
+}
+
 async function getDefaultAddons() {
-  const officials = await getOfficialAddons();
-  return officials
+  const [officials, mains] = await Promise.all([getOfficialAddons(), getMainAddons()]);
+  const merged = [...officials, ...mains];
+  return merged
     .filter((a) => a.catalogs.some((c) => c.type === 'movie' || c.type === 'series'))
-    .map((a) => ({ ...a, builtin: true, catalogs: a.catalogs.filter((c) => c.type === 'movie' || c.type === 'series') }));
+    .map((a) => ({ ...a, builtin: true, featured: a.tag === 'main', catalogs: a.catalogs.filter((c) => c.type === 'movie' || c.type === 'series') }));
 }
 async function allAddons() {
   const defaults = await getDefaultAddons();
@@ -525,14 +609,36 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { key });
     }
     if (req.method === 'GET' && p === '/api/official-addons') {
-      const officials = await getOfficialAddons();
+      const [officials, mains] = await Promise.all([getOfficialAddons(), getMainAddons()]);
       const defaults = await getDefaultAddons();
       const defaultBases = new Set(defaults.map((d) => d.base));
+      const all = [...officials, ...mains];
       return sendJson(res, {
-        addons: officials.map((o) => ({ ...o, builtin: defaultBases.has(o.base), installed: defaultBases.has(o.base) || customAddons.some((c) => c.base === o.base) })),
+        addons: all.map((o) => ({ ...o, builtin: defaultBases.has(o.base), featured: o.tag === 'main', installed: defaultBases.has(o.base) || customAddons.some((c) => c.base === o.base) })),
       });
     }
-    if (req.method === 'GET' && p === '/api/activity') {
+    if (req.method === 'GET' && p === '/api/addons-directory') {
+      const [officials, mains] = await Promise.all([getOfficialAddons(), getMainAddons()]);
+      const defaults = await getDefaultAddons();
+      const defaultBases = new Set(defaults.map((d) => d.base));
+      const byManifest = new Map();
+      for (const a of [...officials, ...mains]) if (a && a.manifestUrl) byManifest.set(a.manifestUrl, a);
+      const items = ADDON_DIRECTORY.map((d) => {
+        const resolved = d.manifestUrl ? byManifest.get(d.manifestUrl) : null;
+        const base = resolved ? resolved.base : (d.manifestUrl ? transportBase(d.manifestUrl) : null);
+        const installed = base ? (defaultBases.has(base) || customAddons.some((c) => c.base === base)) : false;
+        return {
+          ...d,
+          id: resolved ? resolved.id : (d.manifestUrl ? transportBase(d.manifestUrl) : d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
+          base,
+          installed,
+          builtin: !!(d.official || d.featured),
+          catalogs: resolved ? resolved.catalogs : [],
+          typesResolved: resolved ? resolved.types : [],
+        };
+      });
+      return sendJson(res, { items, owner: adminAuthed(req) });
+    }    if (req.method === 'GET' && p === '/api/activity') {
       const now = Date.now();
       for (const [id, t] of seenClients) if (now - t > 5 * 60 * 1000) seenClients.delete(id);
       return sendJson(res, { activity, onlineNow: seenClients.size, totalSeen: allClients.size });
@@ -668,3 +774,6 @@ if (PUBLIC_MODE) {
 
 server.listen(PORT, () =>
   console.log(`Stremio Batch Downloader on http://localhost:${PORT}/ and http://127.0.0.1:${PORT}/  downloads -> ${DOWNLOAD_DIR}`));
+
+
+

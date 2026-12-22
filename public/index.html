@@ -62,6 +62,24 @@
   .srcard:hover{transform:translateY(-3px);border-color:#334a68}
   .srcard h3{margin:0;font-size:15px}
   .srcard p{color:var(--mut);font-size:13px;margin:8px 0 0}
+  .srcard .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mut);background:rgba(255,255,255,.03)}
+  .badge.main{color:#fde68a;border-color:#854d0e;background:rgba(234,179,8,.12)}
+  .badge.official{color:#7dd3fc;border-color:#075985;background:rgba(14,165,233,.1)}
+  .badge.community{color:#c4b5fd;border-color:#5b21b6;background:rgba(109,92,255,.12)}
+  .badge.installed{color:#86efac;border-color:#14532d;background:rgba(34,197,94,.1)}
+  .filterbar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+  .filterbar button.active{background:linear-gradient(135deg,#7c6cff,#4f46e5);color:#fff;border-color:transparent}
+  .mutedlink{color:#7dd3fc;text-decoration:none}.mutedlink:hover{text-decoration:underline}
+  .srcard .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mut);background:rgba(255,255,255,.03)}
+  .badge.main{color:#fde68a;border-color:#854d0e;background:rgba(234,179,8,.12)}
+  .badge.official{color:#7dd3fc;border-color:#075985;background:rgba(14,165,233,.1)}
+  .badge.community{color:#c4b5fd;border-color:#5b21b6;background:rgba(109,92,255,.12)}
+  .badge.installed{color:#86efac;border-color:#14532d;background:rgba(34,197,94,.1)}
+  .filterbar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+  .filterbar button.active{background:linear-gradient(135deg,#7c6cff,#4f46e5);color:#fff;border-color:transparent}
+  .mutedlink{color:#7dd3fc;text-decoration:none}.mutedlink:hover{text-decoration:underline}
   .feat .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,10,18,.92) 20%,rgba(7,10,18,.45) 60%,transparent),linear-gradient(0deg,rgba(7,10,18,.85),transparent 55%)}
   .feat .ct{position:relative;padding:34px 38px;max-width:640px}
   .feat .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.12em;color:#c4b5fd;border:1px solid rgba(167,139,250,.5);background:rgba(76,29,149,.35);border-radius:999px;padding:3px 11px;margin-bottom:12px}
@@ -239,22 +257,36 @@
         <div style="margin-bottom:16px"><button id="dlWholeSeries" class="primary">Download whole series — one click</button></div>
         <div id="seasonsList"></div>
       </section>
-      <section id="addonsSection">
+            <section id="addonsSection">
         <h2>Connected sources &amp; addons</h2>
         <p class="sub">Working sources this downloader uses to find and fetch downloads. Your own direct links work too, from the Downloads view.</p>
         <div class="srcgrid">
-          <div class="srcard"><div class="row"><h3>Internet Archive</h3><span class="pill done">Active • built-in</span></div>
+          <div class="srcard"><div class="row"><h3>Internet Archive</h3><span class="pill done">Active - built-in</span></div>
             <p>Full movies and complete seasons in open-licence collections, resolved Stremio-addon-style and downloaded in HD MP4.</p></div>
           <div class="srcard"><div class="row"><h3>TMDB artwork</h3><span class="pill done">Active</span></div>
             <p>HD posters (w500) and backdrops (w1280) matched by title and year, with archive.org thumbnails as fallback.</p></div>
-          <div class="srcard"><div class="row"><h3>Cinemeta</h3><span class="pill done">Active • preloaded</span></div>
-            <p>Stremio's official catalog/metadata addon — its Popular rails are on the landing page. <a href="https://v3-cinemeta.strem.io/manifest.json" target="_blank" rel="noopener">Open manifest ↗</a></p></div>
-          <div class="srcard"><div class="row"><h3>Public Domain Movies</h3><span class="pill done">Active • preloaded</span></div>
-            <p>Official Stremio addon of free public-domain films — its catalog is a landing rail here, and titles download via the built-in pipeline.</p></div>
+          <div class="srcard"><div class="row"><h3>Cinemata</h3><span class="pill done">Active - preloaded</span></div>
+            <p>Stremio's official catalog/metadata addon - its Popular rails are on the landing page. <a href="https://v3-cinemeta.strem.io/manifest.json" target="_blank" rel="noopener" style="color:#7dd3fc">Open manifest</a></p></div>
+          <div class="srcard"><div class="row"><h3>Public Domain Movies</h3><span class="pill done">Active - preloaded</span></div>
+            <p>Official Stremio addon of free public-domain films - its catalog is a landing rail here, and titles download via the built-in pipeline.</p></div>
           <div class="srcard"><div class="row"><h3>Your direct links</h3><span class="pill done">Active</span></div>
             <p>Paste any http(s) links you own or that are openly licensed, in bulk. <button class="small" id="srcDirectBtn" style="margin-left:6px">Open queue</button></p></div>
         </div>
-      </section>
+
+        <h2 style="margin-top:28px">Main Stremio addons</h2>
+        <p class="sub">Featured main addons (requested). Install/configure them in Stremio via manifest URL, or install supported manifests into this site from the Add-ons page.</p>
+        <div class="srcgrid">
+          <div class="srcard"><div class="row"><h3>Torrentio</h3><span class="badge main">Main</span></div><p>Torrent/debrid scraper for movies, shows, and anime.</p><div class="actions"><a class="small primary" href="https://torrentio.strem.fun/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+          <div class="srcard"><div class="row"><h3>Comet</h3><span class="badge main">Main</span></div><p>High-speed torrent and debrid search add-on.</p><div class="actions"><a class="small primary" href="https://comet.elfhosted.com/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+          <div class="srcard"><div class="row"><h3>MediaFusion</h3><span class="badge main">Main</span></div><p>Universal torrent, debrid, and live sports streaming add-on.</p><div class="actions"><a class="small primary" href="https://mediafusion.elfhosted.com/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+          <div class="srcard"><div class="row"><h3>Jackettio</h3><span class="badge main">Main</span></div><p>Connects Jackett indexers with debrid services for torrent streams.</p><div class="actions"><a class="small primary" href="https://jackettio.elfhosted.com/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+          <div class="srcard"><div class="row"><h3>ThePirateBay+</h3><span class="badge main">Main</span></div><p>Searches The Pirate Bay for peer-to-peer torrent streams.</p><div class="actions"><a class="small primary" href="https://thepiratebay-plus.strem.fun/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+          <div class="srcard"><div class="row"><h3>StremThru Torz</h3><span class="badge main">Main</span></div><p>Torrent and debrid resolver add-on.</p><div class="actions"><a class="small primary" href="https://stremthru.13377001.xyz/stremio/torz/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+          <div class="srcard"><div class="row"><h3>Debridio</h3><span class="badge main">Main</span></div><p>Debrid-focused streaming add-on.</p><div class="actions"><a class="small primary" href="https://debridio.com/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+          <div class="srcard"><div class="row"><h3>AnimeSub+</h3><span class="badge main">Main</span></div><p>Anime stream and subtitle add-on supporting torrents and debrid.</p><div class="actions"><a class="small primary" href="https://animesub.info/manifest.json" target="_blank" rel="noopener">Manifest</a><button class="small" data-open-addons="1">Open in Add-ons</button></div></div>
+        </div>
+        <p class="sub" style="margin-top:14px">Want the full A-Z list? Open the <button class="small" id="openAddonsFromHome">Add-ons page</button> for Official + Community addons and install-by-manifest.</p>
+      </section>      </section>
     </div>
 
     <div id="queueView" hidden>
@@ -440,40 +472,60 @@ async function loadActivity() {
       <div class="actrow"><span class="actico ${a.type}">${a.type === 'downloaded' ? '✓' : '↓'}</span><span class="actname">${esc(a.name)}</span><span class="actwhen">${a.type === 'downloaded' ? 'Downloaded' : 'Downloading'} • ${timeAgo(a.at)}</span></div>`).join('');
   } catch {}
 }
-let addonsTab = 'installed', officialCache = null, customCache = [], isOwner = false;
-function installedItems() {
-  const off = officialCache || [];
-  const list = off.filter(a => a.installed);
-  for (const c of customCache) if (!off.some(o => o.base === c.base)) list.push({ ...c, installed: true, builtin: false, description: '' });
-  return list;
-}
+let addonsFilter = 'all', addonsDirectory = [], isOwner = false;
+
 function renderAddons() {
-  const q = ($('#addonSearch').value || '').toLowerCase();
-  let items = addonsTab === 'official' ? (officialCache || []) : installedItems();
-  items = items.filter(a => !q || (a.name + ' ' + (a.description || '')).toLowerCase().includes(q));
-  $('#addonsOwnerHint').textContent = isOwner ? 'Owner mode: you can install and remove addons.' : 'Owner? Type your trigger word in search, or open /owner.';
-  $('#tabInstalled').classList.toggle('primary', addonsTab === 'installed');
-  $('#tabOfficial').classList.toggle('primary', addonsTab === 'official');
-  $('#addonsGrid').innerHTML = items.length ? items.map(a => {
-    let action;
-    if (a.builtin) action = '<button class="small" disabled>Installed • Always active</button>';
-    else if (a.installed) action = (isOwner && customCache.some(c => c.base === a.base))
-      ? `<button class="small" data-remove="${esc(a.manifestUrl)}">Remove</button>`
-      : '<button class="small" disabled>Installed</button>';
-    else action = `<button class="small primary" data-install="${esc(a.manifestUrl)}">Install</button>`;
-    return `<div class="srcard"><div class="row"><span class="addonicon">${esc((a.name || '?').charAt(0))}</span><h3>${esc(a.name)}</h3><div class="sp"></div></div>
-      <p>${esc(a.description || 'Stremio addon')}</p>
-      <div class="meta" style="margin-top:8px">${(a.catalogs || []).length} catalog(s) • ${esc((a.types || []).join(', ') || 'addon')}</div>
-      <div class="row">${action}</div></div>`;
-  }).join('') : '<div class="empty">No addons match.</div>';
-  $('#addonsGrid').querySelectorAll('[data-install]').forEach(b => b.onclick = () => adminInstall(b.dataset.install));
-  $('#addonsGrid').querySelectorAll('[data-remove]').forEach(b => b.onclick = () => adminRemove(b.dataset.remove));
+  const q = (#addonSearch.value || '').toLowerCase().trim();
+  let items = addonsDirectory.slice();
+  if (addonsFilter === 'installed') items = items.filter(a => a.installed);
+  else if (addonsFilter !== 'all') items = items.filter(a => a.category === addonsFilter);
+  if (q) items = items.filter(a => (a.name + ' ' + (a.description || '') + ' ' + (a.type || '') + ' ' + (a.category || '')).toLowerCase().includes(q));
+  items.sort((a,b) => {
+    const rank = (x) => x.category === 'Main' ? 0 : x.category === 'Official' ? 1 : 2;
+    return (b.installed - a.installed) || (rank(a) - rank(b)) || a.name.localeCompare(b.name);
+  });
+  #addonsOwnerHint.textContent = isOwner ? 'Owner mode: you can install/remove manifest addons.' : 'Owner? Type your trigger word in search, or open /owner to manage installs.';
+  #addonsCount.textContent = items.length + ' addon' + (items.length === 1 ? '' : 's');
+  document.querySelectorAll('#addonFilters [data-filter]').forEach(b => b.classList.toggle('active', b.dataset.filter === addonsFilter));
+  #addonsGrid.innerHTML = items.length ? items.map(a => {
+    const badges = [];
+    badges.push(<span class="badge "></span>);
+    if (a.installed) badges.push('<span class="badge installed">Installed</span>');
+    const manifest = a.manifestUrl ? <div class="meta" style="margin-top:8px;word-break:break-all"></div> : <div class="meta" style="margin-top:8px">Manifest URL: not listed here (install via directory/manager or paste URL).</div>;
+    const cats = (a.catalogs && a.catalogs.length) ? <div class="meta" style="margin-top:6px"> catalog(s) available</div> : '';
+    let action = '';
+    if (a.installed && a.builtin) action = '<button class="small" disabled>Built-in / active</button>';
+    else if (a.installed && isOwner && a.manifestUrl) action = <button class="small" data-remove="">Remove</button>;
+    else if (a.installed) action = '<button class="small" disabled>Installed</button>';
+    else if (a.manifestUrl) action = <button class="small primary" data-install="">Install</button>;
+    else action = '<a class="small" href="https://stremio-addons.net/" target="_blank" rel="noopener">Find manifest</a>';
+    const copyBtn = a.manifestUrl ? <button class="small" data-copy="">Copy manifest</button> : '';
+    const openBtn = a.manifestUrl ? <a class="small mutedlink" href="" target="_blank" rel="noopener">Open manifest</a> : '';
+    return <div class="srcard">
+      <div class="row" style="gap:8px;align-items:flex-start"><span class="addonicon"></span><div style="min-width:0"><h3 style="margin:0"></h3><div class="meta" style="margin-top:4px"></div></div><div class="sp"></div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"></div>
+      <p></p>
+      
+      
+      <div class="actions"></div>
+    </div>;
+  }).join('') : '<div class="empty">No addons match this filter.</div>';
+
+  #addonsGrid.querySelectorAll('[data-install]').forEach(b => b.onclick = () => adminInstall(b.dataset.install));
+  #addonsGrid.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => adminRemove(b.dataset.remove));
+  #addonsGrid.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied!'; setTimeout(() => b.textContent = 'Copy manifest', 1200); }
+    catch { prompt('Copy manifest URL:', b.dataset.copy); }
+  });
 }
+
 async function adminInstall(manifestUrl) {
+  const msg = #manualInstallMsg; if (msg) msg.textContent = '';
   const r = await fetch('/api/admin/addons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl }) });
   if (r.status === 401) { location.href = '/owner'; return; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { alert(j.err || 'Install failed'); return; }
+  if (msg) { msg.textContent = 'Installed: ' + ((j.addon && j.addon.name) || 'addon') + '. Its catalog rail may appear on Home.'; }
   await loadAddonsView(); loadAddonRails();
 }
 async function adminRemove(manifestUrl) {
@@ -481,220 +533,34 @@ async function adminRemove(manifestUrl) {
   await loadAddonsView(); loadAddonRails();
 }
 async function loadAddonsView() {
-  try { const s = await (await fetch('/api/admin/session')).json(); isOwner = !!s.authed; } catch { isOwner = false; }
-  customCache = [];
-  if (isOwner) { try { customCache = (await (await fetch('/api/admin/addons')).json()).addons || []; } catch {} }
-  if (!officialCache) { try { officialCache = (await (await fetch('/api/official-addons')).json()).addons || []; } catch { officialCache = []; } }
+  try {
+    const r = await (await fetch('/api/addons-directory')).json();
+    addonsDirectory = r.items || [];
+    isOwner = !!r.owner;
+  } catch {
+    addonsDirectory = [];
+    isOwner = false;
+  }
   renderAddons();
 }
-$('#navAddons').onclick = () => { showView('addons'); loadAddonsView(); };
-$('#tabInstalled').onclick = () => { addonsTab = 'installed'; renderAddons(); };
-$('#tabOfficial').onclick = () => { addonsTab = 'official'; renderAddons(); };
-$('#addonSearch').oninput = () => renderAddons();
-$('#manualInstallBtn').onclick = async () => {
-  const msg = $('#manualInstallMsg'); msg.textContent = '';
-  const r = await fetch('/api/admin/addons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl: $('#manualManifest').value.trim() }) });
+#navAddons.onclick = () => { showView('addons'); loadAddonsView(); };
+document.querySelectorAll('#addonFilters [data-filter]').forEach(b => b.onclick = () => { addonsFilter = b.dataset.filter; renderAddons(); });
+#addonSearch.oninput = () => renderAddons();
+const openAddonsFromHomeBtn = document.getElementById('openAddonsFromHome');
+if (openAddonsFromHomeBtn) openAddonsFromHomeBtn.onclick = () => { showView('addons'); loadAddonsView(); };
+document.querySelectorAll('[data-open-addons]').forEach(b => b.onclick = () => { showView('addons'); loadAddonsView(); });
+#manualInstallBtn.onclick = async () => {
+  const msg = #manualInstallMsg; msg.textContent = '';
+  const manifestUrl = #manualManifest.value.trim();
+  if (!manifestUrl) { msg.textContent = 'Paste a manifest URL first.'; return; }
+  const r = await fetch('/api/admin/addons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifestUrl }) });
   if (r.status === 401) { location.href = '/owner'; return; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { msg.textContent = j.err || 'Install failed'; return; }
-  msg.textContent = 'Installed “' + j.addon.name + '” — its rail is now on the home page.';
-  $('#manualManifest').value = '';
+  msg.textContent = 'Installed: ' + ((j.addon && j.addon.name) || 'addon') + '. Its rail may now appear on the home page.';
+  #manualManifest.value = '';
   await loadAddonsView(); loadAddonRails();
 };
-
-async function doSearch(q) {
-  q = (q || $('#q').value).trim(); if (!q) return;
-  try { const t = await (await fetch('/api/owner-trigger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: q }) })).json(); if (t.ok) { location.href = '/owner'; return; } } catch {}
-  showView('home');
-  $('#resultsSection').hidden = false;
-  $('#resultsSection').scrollIntoView({ block: 'start' });
-  $('#results').innerHTML = '<div class="empty">Searching archive.org…</div>';
-  try {
-    const r = await (await fetch('/api/search?type=' + mode + '&q=' + encodeURIComponent(q))).json();
-    currentResults = r.results || [];
-    renderResults();
-  } catch (e) { $('#results').innerHTML = '<div class="empty">Search failed: ' + esc(e.message) + '</div>'; }
-}
-function renderResults() {
-  const box = $('#results');
-  if (!currentResults.length) { box.innerHTML = '<div class="empty">No open-licence titles found for that search. Try another title.</div>'; return; }
-  box.innerHTML = currentResults.map((r, i) => `
-    <article class="card" style="animation-delay:${i * 45}ms" data-tmdb-id="${r.tmdbId || ''}" data-tmdb-type="${r.tmdbType || ''}">
-      <div class="pw"><img src="${esc(r.posterHD || r.poster)}" alt="" loading="lazy" onerror="if(!this.dataset.f1){this.dataset.f1=1;this.src='${esc(r.poster)}'}else{this.style.display='none'}"></div>
-      <div class="bd">
-        <h3 title="${esc(r.title)}">${esc(r.title)}</h3>
-        <div class="meta">${esc(r.year || '—')} • ${Number(r.downloads || 0).toLocaleString()} downloads<br>
-        ${r.license ? `<a href="${esc(r.license)}" target="_blank" rel="noopener">Open licence</a>` : 'Licence: see archive.org page'}</div>
-        <select data-q="${i}" class="quality"><option value="">Best MP4 (auto)</option></select>
-        <div class="row">
-          <label class="meta" style="margin:0"><input type="checkbox" class="sel" data-i="${i}"> select</label><div class="sp"></div>
-          ${mode === 'tv' ? `<button class="small" data-series="${i}">Seasons</button>` : ''}
-          <button class="small primary" data-add="${i}">Add</button>
-        </div>
-      </div>
-    </article>`).join('');
-  box.querySelectorAll('.sel').forEach(c => c.onchange = updateSelCount);
-  box.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addItems([+b.dataset.add]));
-  box.querySelectorAll('[data-series]').forEach(b => b.onclick = () => openSeries(currentResults[+b.dataset.series]));
-  box.querySelectorAll('.quality').forEach(sel => sel.onfocus = () => fillQualities(sel));
-  bindTrailers(box);
-}
-async function fillQualities(sel) {
-  if (sel.dataset.loaded) return; sel.dataset.loaded = '1';
-  const id = currentResults[+sel.dataset.q].id;
-  try {
-    const r = await (await fetch('/api/qualities/' + encodeURIComponent(id))).json();
-    for (const f of (r.files || [])) { const o = document.createElement('option'); o.value = f.name; o.textContent = f.label; sel.appendChild(o); }
-  } catch {}
-}
-function selectedItems() {
-  return [...document.querySelectorAll('.sel:checked')].map(c => {
-    const i = +c.dataset.i, sel = document.querySelector(`select[data-q="${i}"]`);
-    return { id: currentResults[i].id, file: sel && sel.value ? sel.value : '' };
-  });
-}
-function updateSelCount() { $('#selCount').textContent = document.querySelectorAll('.sel:checked').length + ' selected'; }
-async function addItems(indexes) {
-  const items = indexes.map(i => {
-    const sel = document.querySelector(`select[data-q="${i}"]`);
-    return { id: currentResults[i].id, file: sel && sel.value ? sel.value : '' };
-  });
-  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ items }) });
-  refreshJobs();
-}
-$('#searchForm').onsubmit = (e) => { e.preventDefault(); doSearch(); };
-$('#selectAll').onclick = () => { document.querySelectorAll('.sel').forEach(c => c.checked = true); updateSelCount(); };
-$('#addSelected').onclick = async () => {
-  const items = selectedItems(); if (!items.length) return;
-  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ items }) });
-  refreshJobs(); showView('queue');
-};
-const FEATURED = [
-  { id: 'Night.Of.The.Living.Dead_1080p', title: 'Night of the Living Dead', year: '1968', type: 'movie', tag: 'OPEN-LICENCE • MOVIE', meta: '1968 • Public Domain • HD MP4 • Archive.org', desc: "A small group of people trapped in a farmhouse must survive the night against a growing threat outside, in George A. Romero's influential horror classic — free to download from the Internet Archive.", poster: 'https://image.tmdb.org/t/p/w500/cnVAhFo8S8tVQL91RKmK53ZoXUD.jpg', backdrop: 'https://image.tmdb.org/t/p/w1280/5KtmBSqFtHY3I9t8lgH27Mc0bqY.jpg' },
-  { id: 'BigBuckBunnyFULLHD60FPS', title: 'Big Buck Bunny', year: '2008', type: 'movie', tag: 'OPEN MOVIE • MOVIE', meta: '2008 • CC-BY • Blender Open Movie • HD MP4', desc: "A giant rabbit takes revenge on three bullying rodents who have been ruining his day — made with free Blender software.", poster: 'https://image.tmdb.org/t/p/w500/i9jJzvoXET4D9pOkoEwncSdNNER.jpg', backdrop: 'https://image.tmdb.org/t/p/w1280/xtdybjRRZ15mCrPOvEld305myys.jpg' },
-  { id: 'sintel-open-movie-by-blender', title: 'Sintel', year: '2010', type: 'movie', tag: 'OPEN MOVIE • MOVIE', meta: '2010 • CC-BY • Blender Open Movie • HD MP4', desc: 'A lonely young woman crosses deserts and mountains in search of the baby dragon she once saved and befriended.', poster: 'https://image.tmdb.org/t/p/w500/l98Zns4oQe1BSvbF4hJ8oL6VSf0.jpg', backdrop: null },
-  { id: 'Nosferatu_most_complete_version_93_mins.', title: 'Nosferatu', year: '1922', type: 'movie', tag: 'PUBLIC DOMAIN • MOVIE', meta: '1922 • Public Domain • HD MP4 • Archive.org', desc: "F. W. Murnau's chilling silent classic: a vampire count travels to Germany, and a plague of rats follows him.", poster: null, backdrop: null },
-];
-let featIdx = 0, featTimer = null;
-function showFeature(i) {
-  featIdx = (i + FEATURED.length) % FEATURED.length;
-  const f = FEATURED[featIdx];
-  const bg = $('#featBg');
-  bg.style.opacity = '0';
-  setTimeout(() => {
-    bg.src = f.backdrop || f.poster || ('https://archive.org/services/img/' + f.id);
-    bg.onload = () => { bg.style.opacity = '1'; };
-    setTimeout(() => { bg.style.opacity = '1'; }, 500);
-  }, 300);
-  const poster = $('#featPoster');
-  if (f.poster) poster.src = f.poster; else poster.src = 'https://archive.org/services/img/' + f.id;
-  $('#featTag').textContent = f.tag;
-  $('#featTitle').textContent = f.title;
-  $('#featMeta').textContent = f.meta;
-  $('#featDesc').textContent = f.desc;
-  document.querySelectorAll('#featDots button').forEach((b, bi) => b.classList.toggle('on', bi === featIdx));
-}
-function featAuto() { clearInterval(featTimer); featTimer = setInterval(() => showFeature(featIdx + 1), 7000); }
-async function initFeatured() {
-  $('#featDots').innerHTML = FEATURED.map((f, i) => `<button data-i="${i}" class="${i === 0 ? 'on' : ''}"></button>`).join('');
-  $('#featDots').querySelectorAll('button').forEach(b => b.onclick = () => { showFeature(+b.dataset.i); featAuto(); });
-  $('#featHero').addEventListener('mouseenter', () => clearInterval(featTimer));
-  $('#featHero').addEventListener('mouseleave', featAuto);
-  for (const f of FEATURED) {
-    if (f.backdrop && f.poster) continue;
-    try {
-      const hd = await (await fetch('/api/poster?type=' + f.type + '&year=' + f.year + '&title=' + encodeURIComponent(f.title))).json();
-      if (hd.backdrop) f.backdrop = hd.backdrop;
-      if (hd.posterHD && !f.poster) f.poster = hd.posterHD;
-    } catch {}
-  }
-  showFeature(0); featAuto();
-}
-initFeatured();
-$('#featDownload').onclick = async (e) => {
-  e.target.textContent = 'Adding…';
-  await fetch('/api/jobs/from-search', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ items: [{ id: FEATURED[featIdx].id }] }) });
-  e.target.textContent = '▶  Download now';
-  refreshJobs(); showView('queue');
-};
-$('#featBrowse').onclick = () => { const f = FEATURED[featIdx]; homeActive = false; setMode(f.type); $('#q').value = f.title; doSearch(f.title); };
-$('#srcDirectBtn').onclick = () => { showView('queue'); setTimeout(() => $('#linksSection').scrollIntoView({ behavior: 'smooth' }), 60); };
-
-let currentSeriesId = null;
-async function openSeries(item) {
-  currentSeriesId = item.id;
-  const panel = $('#seriesPanel'); panel.hidden = false;
-  $('#seriesTitle').textContent = item.title;
-  $('#seriesSub').textContent = 'Loading episodes…';
-  $('#seasonsList').innerHTML = '';
-  panel.scrollIntoView({ block: 'start' });
-  try {
-    const d = await (await fetch('/api/series/' + encodeURIComponent(item.id) + '/seasons')).json();
-    if (d.err) throw new Error(d.err);
-    $('#seriesSub').textContent = `${d.totalEpisodes} episode file(s) in ${d.seasons.length} season(s) — one click downloads a full season, or the whole series.`;
-    $('#seasonsList').innerHTML = d.seasons.map(s => `
-      <div class="season">
-        <div class="row"><h3>Season ${s.season}</h3><span class="meta">${s.episodes.length} episodes</span><div class="sp"></div>
-        <button class="small primary" data-season="${s.season}">Download full season ${s.season} — one click</button></div>
-        <ul>${s.episodes.map(e => `<li>S${s.season}E${e.episode} — ${esc(e.fileName)} (${fmt(e.size)})</li>`).join('')}</ul>
-      </div>`).join('');
-    $('#seasonsList').querySelectorAll('[data-season]').forEach(b => b.onclick = () => downloadSeries('download-season', +b.dataset.season, b));
-  } catch (e) { $('#seriesSub').textContent = 'Could not load episodes: ' + e.message; }
-}
-async function downloadSeries(action, season, btn) {
-  if (!currentSeriesId) return;
-  const original = btn ? btn.textContent : null;
-  if (btn) btn.textContent = 'Adding…';
-  try {
-    const r = await (await fetch('/api/series/' + encodeURIComponent(currentSeriesId) + '/' + action, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
-      body: JSON.stringify(season ? { season } : {}),
-    })).json();
-    if (btn) btn.textContent = `Added ${r.count} episode(s) to queue`;
-    refreshJobs(); showView('queue');
-  } catch (e) { if (btn) btn.textContent = original; }
-}
-$('#dlWholeSeries').onclick = (e) => downloadSeries('download-all', null, e.target);
-
-$('#addLinks').onclick = async () => {
-  const urls = $('#links').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  if (!urls.length) return;
-  await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify({ urls }) });
-  $('#links').value = ''; refreshJobs();
-};
-$('#openFolder').onclick = () => fetch('/api/open-downloads', { method: 'POST' });
-$('#clearFinished').onclick = async () => { await fetch('/api/clear-finished', { method: 'POST', headers: { 'X-Client-Id': clientId } }); refreshJobs(); };
-
-async function act(id, action) { await fetch(`/api/jobs/${id}/${action}`, { method: 'POST', headers: { 'X-Client-Id': clientId } }); refreshJobs(); }
-async function refreshJobs() {
-  try {
-    const r = await (await fetch('/api/jobs', { headers: { 'X-Client-Id': clientId } })).json();
-    if (r.downloadDir && $('#dirPath')) $('#dirPath').textContent = r.downloadDir;
-    const jobs = r.jobs || [];
-    const counts = {};
-    for (const j of jobs) counts[j.status] = (counts[j.status] || 0) + 1;
-    const active = (counts.downloading || 0) + (counts.queued || 0);
-    const badge = $('#dlBadge');
-    badge.hidden = !active; badge.textContent = active;
-    $('#summary').textContent = jobs.length ? `${counts.downloading||0} downloading • ${counts.queued||0} queued • ${counts.paused||0} paused • ${counts.done||0} done` : '';
-    if (!jobs.length) { $('#jobs').innerHTML = '<div class="empty">No downloads yet. Search from Home, or paste direct links below.</div>'; return; }
-    $('#jobs').innerHTML = jobs.map(j => {
-      const pct = j.total ? Math.min(100, Math.round(j.received / j.total * 100)) : null;
-      const btns = [];
-      if (j.status === 'downloading') btns.push(`<button class="small" onclick="act(${j.id},'pause')">Pause</button>`);
-      if (j.status === 'paused') btns.push(`<button class="small primary" onclick="act(${j.id},'resume')">Resume</button>`);
-      if (['downloading','queued','paused'].includes(j.status)) btns.push(`<button class="small" onclick="act(${j.id},'cancel')">Cancel</button>`);
-      if (j.status === 'done') btns.push(`<a class="small" href="/files/job/${j.id}?clientId=${encodeURIComponent(clientId)}">Download file</a>`);
-      btns.push(`<button class="small" onclick="act(${j.id},'remove')">Remove</button>`);
-      return `<div class="job">
-        <div class="top"><span class="nm">${esc(j.fileName)}</span><span class="pill ${j.status}">${j.status}</span>
-        <span class="sp"></span>${btns.join(' ')}</div>
-        <div class="bar2"><div class="fill ${pct == null && j.status==='downloading' ? 'indet' : ''}" style="${pct != null ? 'width:'+pct+'%' : ''}"></div></div>
-        <div class="jmeta">${j.status==='done' ? 'Saved to downloads folder' : `${fmt(j.received)} / ${j.total ? fmt(j.total) : '…'}${pct != null ? ' ('+pct+'%)' : ''}${j.status==='downloading' && j.speed ? ' • ' + fmt(j.speed) + '/s' : ''}${j.error ? ' • ' + esc(j.error) : ''}`}</div>
-      </div>`;
-    }).join('');
-  } catch {}
-}
 refreshJobs(); setInterval(refreshJobs, 1000);
 loadActivity(); setInterval(loadActivity, 15000);
 </script>
