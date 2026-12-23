@@ -1,4 +1,4 @@
-use strict';
+'use strict';
 // Stremio Batch Downloader (legal sources only)
 // - Search free/open-licence movies on Internet Archive; download links are resolved
 //   through a Stremio-addon-style stream lookup (/api/streams -> [{url, name}]).
@@ -87,9 +87,6 @@ const railCache = new Map();
 
 // Official Stremio addons preloaded as landing sources (manifest URLs from
 // Stremio/stremio-official-addons). Catalogs only — downloads stay on the
-// built-in legal Internet Archive pipeline.
-// Official Stremio addons preloaded as landing sources (manifest URLs from
-// Stremio/stremio-official-addons). Catalogs only - downloads stay on the
 // built-in legal Internet Archive pipeline.
 const OFFICIAL_SOURCES = [
   { manifestUrl: 'https://v3-cinemeta.strem.io/manifest.json' },
